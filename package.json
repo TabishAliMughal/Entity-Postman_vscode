@@ -6,76 +6,518 @@
   "icon": "media/icon.png",
   "publisher": "TabishAliMughal",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode.git" },
-  "bugs": { "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode/issues" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode/issues"
+  },
   "homepage": "https://github.com/TabishAliMughal/Entity-Postman_vscode#readme",
-  "keywords": ["api", "rest", "http", "curl", "postman", "client", "request"],
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Testing", "Other"],
-  "extensionKind": ["workspace"],
+  "keywords": [
+    "api",
+    "rest",
+    "http",
+    "curl",
+    "postman",
+    "client",
+    "request"
+  ],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
   "main": "./dist/extension.js",
-  "activationEvents": ["onView:entityApi.tree", "onCommand:entityApi.newRequest", "onCommand:entityApi.importPostman", "onCommand:entityApi.importCurl"],
+  "activationEvents": [
+    "onView:entityApi.tree",
+    "onStartupFinished"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": "limited", "description": "Sending requests is disabled in untrusted workspaces; viewing, editing and copying curl still work." },
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Sending requests is disabled in untrusted workspaces; viewing, editing and copying curl still work."
+    },
     "virtualWorkspaces": false
   },
   "contributes": {
-    "viewsContainers": { "activitybar": [{ "id": "entityApi", "title": "Entity API Client", "icon": "media/activity.svg" }] },
-    "views": { "entityApi": [{ "id": "entityApi.tree", "name": "Requests" }] },
-    "viewsWelcome": [{ "view": "entityApi.tree", "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Import Postman or curl](command:entityApi.importPostman)" }],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "entityApi",
+          "title": "Entity API Client",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "entityApi": [
+        {
+          "id": "entityApi.tree",
+          "name": "Requests"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "entityApi.tree",
+        "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Import Postman or curl](command:entityApi.importPostman)"
+      }
+    ],
     "commands": [
-      { "command": "entityApi.newRequest", "title": "New Request", "category": "Entity API", "icon": "$(add)" },
-      { "command": "entityApi.newFolder", "title": "New Folder", "category": "Entity API", "icon": "$(new-folder)" },
-      { "command": "entityApi.openRequest", "title": "Open Request", "category": "Entity API" },
-      { "command": "entityApi.send", "title": "Send", "category": "Entity API" },
-      { "command": "entityApi.cancel", "title": "Cancel Send", "category": "Entity API" },
-      { "command": "entityApi.switchEnv", "title": "Switch Environment", "category": "Entity API" },
-      { "command": "entityApi.newEnv", "title": "New Environment", "category": "Entity API" },
-      { "command": "entityApi.copyCurl", "title": "Copy as curl", "category": "Entity API" },
-      { "command": "entityApi.rename", "title": "Rename", "category": "Entity API" },
-      { "command": "entityApi.duplicate", "title": "Duplicate", "category": "Entity API" },
-      { "command": "entityApi.delete", "title": "Delete", "category": "Entity API" },
-      { "command": "entityApi.reopenAsText", "title": "Reopen as Text", "category": "Entity API" },
-      { "command": "entityApi.runFolder", "title": "Run Folder or Project", "category": "Entity API", "icon": "$(play)" },
-      { "command": "entityApi.importPostman", "title": "Import Postman Collection or Environment", "category": "Entity API" },
-      { "command": "entityApi.importCurl", "title": "Import curl Command", "category": "Entity API" },
-      { "command": "entityApi.exportPostman", "title": "Export Postman 2.1 Collection", "category": "Entity API" },
-      { "command": "entityApi.responseLeft", "title": "Move Response Card Left", "category": "Entity API" },
-      { "command": "entityApi.responseRight", "title": "Move Response Card Right", "category": "Entity API" },
-      { "command": "entityApi.responseTop", "title": "Move Response Card Top", "category": "Entity API" },
-      { "command": "entityApi.responseBottom", "title": "Move Response Card Bottom", "category": "Entity API" },
-      { "command": "entityApi.resetLayout", "title": "Reset Layout", "category": "Entity API" },
-      { "command": "entityApi.setSecret", "title": "Set Secret Variable", "category": "Entity API" },
-      { "command": "entityApi.refresh", "title": "Refresh", "category": "Entity API", "icon": "$(refresh)" }
+      {
+        "command": "entityApi.newRequest",
+        "title": "New Request",
+        "category": "Entity API",
+        "icon": "$(add)"
+      },
+      {
+        "command": "entityApi.newFolder",
+        "title": "New Folder",
+        "category": "Entity API",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "entityApi.openRequest",
+        "title": "Open Request",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.send",
+        "title": "Send",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.cancel",
+        "title": "Cancel Send",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.switchEnv",
+        "title": "Switch Environment",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.newEnv",
+        "title": "New Environment",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.copyCurl",
+        "title": "Copy as curl",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.rename",
+        "title": "Rename",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.duplicate",
+        "title": "Duplicate",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.delete",
+        "title": "Delete",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.reopenAsText",
+        "title": "Reopen as Text",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.runFolder",
+        "title": "Run Folder or Project",
+        "category": "Entity API",
+        "icon": "$(play)"
+      },
+      {
+        "command": "entityApi.importPostman",
+        "title": "Import Postman Collection or Environment",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.importCurl",
+        "title": "Import curl Command",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportPostman",
+        "title": "Export Postman 2.1 Collection",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.responseLeft",
+        "title": "Move Response Card Left",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.responseRight",
+        "title": "Move Response Card Right",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.responseTop",
+        "title": "Move Response Card Top",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.responseBottom",
+        "title": "Move Response Card Bottom",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.resetLayout",
+        "title": "Reset Layout",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.setSecret",
+        "title": "Set Secret Variable",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.refresh",
+        "title": "Refresh",
+        "category": "Entity API",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "entityApi.importAny",
+        "title": "Import (Postman, OpenAPI, Insomnia, HAR, .http, WSDL, Bruno, Thunder, Hoppscotch)",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportOpenApi",
+        "title": "Export OpenAPI",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportHttp",
+        "title": "Export .http File",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportHar",
+        "title": "Export History as HAR",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportDocs",
+        "title": "Export Documentation",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.syncOpenApi",
+        "title": "Sync from OpenAPI",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.codegen",
+        "title": "Generate Code",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.exportScript",
+        "title": "Export Shell Script",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.baseUrl",
+        "title": "Set Base URL Override",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.externalSecret",
+        "title": "Load Secret from External Command",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.throwawayCert",
+        "title": "Generate Throwaway Certificate",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.setCertSecret",
+        "title": "Set Certificate Passphrase",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.cookies",
+        "title": "Cookie Manager",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.history",
+        "title": "History",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.clearHistory",
+        "title": "Clear History",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.compareHistory",
+        "title": "Compare Two Responses",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.saveExample",
+        "title": "Save Response as Example",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.snapshot",
+        "title": "Snapshot Test",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.mockStart",
+        "title": "Start Mock Server",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.mockStop",
+        "title": "Stop Mock Server",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.webhookStart",
+        "title": "Start Webhook Listener",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.webhookStop",
+        "title": "Stop Webhook Listener",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.loadTest",
+        "title": "Load Test",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.graphqlIntrospect",
+        "title": "GraphQL Introspect Schema",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.wsConnect",
+        "title": "WebSocket Connect",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.wsSend",
+        "title": "WebSocket Send",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.wsClose",
+        "title": "WebSocket Close",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.sse",
+        "title": "Stream Server-Sent Events",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.trpc",
+        "title": "tRPC Batch URL",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.grpcCall",
+        "title": "gRPC Call",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.grpcServices",
+        "title": "gRPC List Services (reflection)",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.mqtt",
+        "title": "MQTT Publish and Subscribe",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.socketio",
+        "title": "Socket.IO Emit",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.mcp",
+        "title": "MCP List Tools and Resources",
+        "category": "Entity API"
+      }
     ],
     "menus": {
       "view/title": [
-        { "command": "entityApi.newRequest", "when": "view == entityApi.tree", "group": "navigation" },
-        { "command": "entityApi.newFolder", "when": "view == entityApi.tree", "group": "navigation" },
-        { "command": "entityApi.runFolder", "when": "view == entityApi.tree", "group": "navigation" },
-        { "command": "entityApi.refresh", "when": "view == entityApi.tree", "group": "navigation" }
+        {
+          "command": "entityApi.newRequest",
+          "when": "view == entityApi.tree",
+          "group": "navigation"
+        },
+        {
+          "command": "entityApi.newFolder",
+          "when": "view == entityApi.tree",
+          "group": "navigation"
+        },
+        {
+          "command": "entityApi.runFolder",
+          "when": "view == entityApi.tree",
+          "group": "navigation"
+        },
+        {
+          "command": "entityApi.refresh",
+          "when": "view == entityApi.tree",
+          "group": "navigation"
+        }
       ],
       "view/item/context": [
-        { "command": "entityApi.copyCurl", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
-        { "command": "entityApi.duplicate", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
-        { "command": "entityApi.reopenAsText", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
-        { "command": "entityApi.rename", "when": "view == entityApi.tree", "group": "2_b" },
-        { "command": "entityApi.delete", "when": "view == entityApi.tree", "group": "2_b" },
-        { "command": "entityApi.runFolder", "when": "view == entityApi.tree && viewItem == folder", "group": "1_a" },
-        { "command": "entityApi.newRequest", "when": "view == entityApi.tree && viewItem == folder", "group": "1_a" }
+        {
+          "command": "entityApi.copyCurl",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.duplicate",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.reopenAsText",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.rename",
+          "when": "view == entityApi.tree",
+          "group": "2_b"
+        },
+        {
+          "command": "entityApi.delete",
+          "when": "view == entityApi.tree",
+          "group": "2_b"
+        },
+        {
+          "command": "entityApi.runFolder",
+          "when": "view == entityApi.tree && viewItem == folder",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.newRequest",
+          "when": "view == entityApi.tree && viewItem == folder",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.codegen",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.snapshot",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.loadTest",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.saveExample",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.wsConnect",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_c"
+        },
+        {
+          "command": "entityApi.sse",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_c"
+        },
+        {
+          "command": "entityApi.graphqlIntrospect",
+          "when": "view == entityApi.tree && viewItem == request",
+          "group": "1_c"
+        },
+        {
+          "command": "entityApi.exportScript",
+          "when": "view == entityApi.tree && viewItem == folder",
+          "group": "1_b"
+        }
       ]
     },
     "keybindings": [
-      { "command": "entityApi.send", "key": "ctrl+enter", "mac": "cmd+enter", "when": "activeWebviewPanelId == 'entityApi.request'" }
+      {
+        "command": "entityApi.send",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "activeWebviewPanelId == 'entityApi.request'"
+      }
     ],
     "configuration": {
       "title": "Entity API Client",
       "properties": {
-        "entityApi.timeoutSeconds": { "type": "number", "default": 60, "description": "Request timeout." },
-        "entityApi.historyLimit": { "type": "number", "default": 500, "description": "Maximum stored history entries." },
-        "entityApi.responseCapMB": { "type": "number", "default": 5, "description": "Largest response body kept in memory." },
-        "entityApi.curlShell": { "type": "string", "enum": ["auto", "bash", "cmd", "powershell", "powershell5"], "default": "auto", "description": "Shell flavour used for curl output." },
-        "entityApi.correlationHeader": { "type": "string", "default": "X-Request-Id", "description": "Header carrying an automatic correlation id." }
+        "entityApi.timeoutSeconds": {
+          "type": "number",
+          "default": 60,
+          "description": "Request timeout."
+        },
+        "entityApi.historyLimit": {
+          "type": "number",
+          "default": 500,
+          "description": "Maximum stored history entries."
+        },
+        "entityApi.responseCapMB": {
+          "type": "number",
+          "default": 5,
+          "description": "Largest response body kept in memory."
+        },
+        "entityApi.curlShell": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "bash",
+            "cmd",
+            "powershell",
+            "powershell5"
+          ],
+          "default": "auto",
+          "description": "Shell flavour used for curl output."
+        },
+        "entityApi.correlationHeader": {
+          "type": "string",
+          "default": "X-Request-Id",
+          "description": "Header carrying an automatic correlation id."
+        },
+        "entityApi.secretCommand": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "application",
+          "description": "Command (program and arguments) that prints a secret. User settings only; used for one send, never stored."
+        },
+        "entityApi.proxy": {
+          "type": "string",
+          "default": "",
+          "description": "Proxy URL; empty follows http.proxy."
+        }
       }
     }
   },
@@ -92,11 +534,21 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.5",
     "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.18.2",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "mocha": "^12.0.3",
     "typescript": "^6.0.3",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "quickjs-emscripten": "0.32.0",
+    "ws": "8.23.2",
+    "yaml": "2.9.1"
+  },
+  "bin": {
+    "entity-api": "./dist/cli.js"
   }
 }

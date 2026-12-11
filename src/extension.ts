@@ -11,9 +11,17 @@ import type { EnvFile, FolderFile, RequestFile, WireResponse } from './core/type
 import { SCHEMA_VERSION } from './core/types';
 import type { Scopes } from './core/vars';
 import { uuid } from './core/util';
+import { applyAuth, sendWithChallenge, type AuthEnv } from './core/authApply';
+import { runScript, type ScriptResult } from './core/sandbox';
+import { ingest, cookieHeader, type Jar } from './core/cookies';
+import type { Token } from './core/auth';
+import type { Auth, WireRequest } from './core/types';
+import { registerFeatures } from './features';
+import { tableOf, parseDataFile } from './core/misc';
+import { jsonPath } from './core/jsonpath';
 
 const U = (p: string) => vscode.Uri.file(p);
-const fsys: FileSystem = {
+export const fsys: FileSystem = {
   async read(p) { try { return Buffer.from(await vscode.workspace.fs.readFile(U(p))).toString('utf8'); } catch { return undefined; } },
   async write(p, d) { const tmp = `${p}.${process.pid}.tmp`; await vscode.workspace.fs.writeFile(U(tmp), Buffer.from(d)); await vscode.workspace.fs.rename(U(tmp), U(p), { overwrite: true }); },
   async list(d) { return (await vscode.workspace.fs.readDirectory(U(d))).map(([name, t]) => ({ name, dir: !!(t & vscode.FileType.Directory) })); },
@@ -21,14 +29,21 @@ const fsys: FileSystem = {
   rename: async (a, b) => vscode.workspace.fs.rename(U(a), U(b), { overwrite: false }),
   remove: async (p) => vscode.workspace.fs.delete(U(p), { recursive: true, useTrash: true }),
 };
-const norm = (p: string) => p.replace(/\\/g, '/');
+export const norm = (p: string) => p.replace(/\\/g, '/');
 
-class Ctx {
+export class Ctx {
   stores = new Map<string, ProjectStore>();
   items = new Map<string, Item[]>();
   activeEnv = new Map<string, string>();
   runtime: Record<string, string> = {};
   panels = new Map<string, Panel>();
+  baseOverride?: string;
+  private tok = new Map<string, Token>();
+  tokens(_root: string) { return { get: (k: string) => this.tok.get(k), set: (k: string, t: Token) => void this.tok.set(k, t) }; }
+  jarOn(r: RequestFile) { return r.settings?.sendCookies !== false; }
+  async jar(root: string, env?: string): Promise<Jar> { return this.ec.globalState.get<Jar>(`jar:${root}|${env ?? ''}`, []); }
+  async setJar(root: string, env: string | undefined, j: Jar) { await this.ec.globalState.update(`jar:${root}|${env ?? ''}`, j); }
+  browserAuth!: (url: string) => Promise<string>;
   out = vscode.window.createOutputChannel('Entity API Client');
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   constructor(public ec: vscode.ExtensionContext) {}
@@ -51,22 +66,78 @@ class Ctx {
   }
 }
 
-function logWire(c: Ctx, w: { method: string; url: string; headers: [string, string][] }, r?: WireResponse) {
+export function logWire(c: Ctx, w: { method: string; url: string; headers: [string, string][] }, r?: WireResponse) {
   c.out.appendLine(`${w.method} ${w.url}`); for (const [n, v] of w.headers) c.out.appendLine(`  ${n}: ${maskHeader(n, v)}`);
   if (r) c.out.appendLine(r.error ? `  ERR ${r.error}` : `  -> ${r.status} in ${r.timeMs} ms`);
 }
 
-async function prepare(c: Ctx, path: string, req: RequestFile) {
+export interface Prepared { root: string; out: ReturnType<typeof buildWire>; env?: EnvFile; folders: FolderFile[]; auth?: Auth; sensitive: boolean }
+export async function prepare(c: Ctx, path: string, req: RequestFile): Promise<Prepared> {
   const root = c.rootOf(path) ?? c.roots()[0]; const items = c.items.get(root) ?? []; const flat = flattenRequests(items).find((x) => x.path === path);
   const folders = flat?.folders ?? []; const { env } = await c.envFor(root);
-  const scopes = await c.scopes(root, env, folders);
-  const out = buildWire({ request: req, folders, scopes, baseUrl: env?.defaults?.baseUrl, correlationHeader: vscode.workspace.getConfiguration('entityApi').get('correlationHeader', 'X-Request-Id'), defaults: { timeoutSeconds: vscode.workspace.getConfiguration('entityApi').get('timeoutSeconds', 60) }, env: process.env });
-  if (env?.defaults?.verifyTls === false && req.settings?.verifyTls === undefined) out.wire.verifyTls = false;
-  return { root, out, env };
+  const scopes = await c.scopes(root, env, folders); const cfg = vscode.workspace.getConfiguration('entityApi');
+  const out = buildWire({ request: req, folders, scopes, baseUrl: c.baseOverride ?? env?.defaults?.baseUrl, correlationHeader: cfg.get('correlationHeader', 'X-Request-Id'), defaults: { timeoutSeconds: cfg.get('timeoutSeconds', 60) }, env: vscode.workspace.isTrusted ? process.env : {} });
+  const d = (env?.defaults ?? {}) as Record<string, unknown>;
+  if (d.verifyTls === false && req.settings?.verifyTls === undefined) out.wire.verifyTls = false;
+  const tlsOpt: NonNullable<WireRequest['tls']> = {};
+  if (typeof d.caFile === 'string') tlsOpt.ca = Buffer.from(await vscode.workspace.fs.readFile(U(d.caFile.match(/^([a-zA-Z]:|\/)/) ? d.caFile : `${root}/${d.caFile}`)));
+  if (d.minTls) tlsOpt.minVersion = d.minTls as never; if (d.maxTls) tlsOpt.maxVersion = d.maxTls as never; if (typeof d.ciphers === 'string') tlsOpt.ciphers = d.ciphers;
+  // certificates: certs.json lists name, hosts, cert/key or pfx paths; passphrase lives in SecretStorage
+  const certName = String(req.certificate ?? d.certificate ?? 'auto'); let sensitive = false;
+  if (certName !== 'none') {
+    const certs = JSON.parse((await fsys.read(`${c.store(root).base}/certs.json`)) ?? '[]') as { name: string; hosts?: string[]; cert?: string; key?: string; pfx?: string }[]; const host = new URL(out.wire.url.startsWith('http') ? out.wire.url : 'http://x').hostname;
+    const pick = certName === 'auto' ? certs.find((x) => x.hosts?.includes(host)) : certs.find((x) => x.name === certName);
+    if (certName !== 'auto' && !pick) throw new Error(`certificate "${certName}" is not listed in certs.json`);
+    if (pick) { const rd = async (f: string) => Buffer.from(await vscode.workspace.fs.readFile(U(f.match(/^([a-zA-Z]:|\/)/) ? f : `${root}/${f}`)));
+      if (!out.wire.url.startsWith('https')) out.generated.push({ name: 'notice', value: 'certificate chosen with an http URL', locked: true });
+      try { if (pick.pfx) tlsOpt.pfx = await rd(pick.pfx); if (pick.cert) tlsOpt.cert = await rd(pick.cert); if (pick.key) tlsOpt.key = await rd(pick.key); } catch (e) { throw new Error(`certificate file missing: ${(e as Error).message}`); }
+      tlsOpt.passphrase = (await c.ec.secrets.get(`${root}|cert|${pick.name}`)) ?? undefined; sensitive = true; (out as { certUsed?: string }).certUsed = pick.name; }
+  }
+  if (Object.keys(tlsOpt).length) out.wire.tls = tlsOpt;
+  const px = (d.proxy as { url: string; noProxy?: string[]; username?: string } | undefined) ?? (req as { proxy?: { url: string; noProxy?: string[]; username?: string } }).proxy; const sys = cfg.get<string>('proxy') || vscode.workspace.getConfiguration('http').get<string>('proxy');
+  if (px?.url) out.wire.proxy = { ...px, password: px.username ? await c.ec.secrets.get(`${root}|proxy|${px.username}`) : undefined }; else if (sys) out.wire.proxy = { url: sys };
+  if (c.jarOn(req)) { const h = cookieHeader(await c.jar(root, env?.name), out.wire.url); if (h && !out.wire.headers.some(([k]) => k.toLowerCase() === 'cookie')) out.wire.headers.push(['Cookie', h]); }
+  const auth = (out.inheritedAuth?.auth ?? req.auth) as Auth | undefined; if (auth && auth.type !== 'none' && auth.type !== 'inherit') sensitive = true;
+  return { root, out, env, folders, auth, sensitive };
 }
 
+// Host binding: the first send of credentials, secrets or a certificate to a new host asks once (FR-034). Approvals are private (globalState).
+export async function approveHost(c: Ctx, p: Prepared): Promise<boolean> {
+  if (!p.sensitive) return true; const host = new URL(p.out.wire.url).host; const key = `approved:${p.root}|${p.env?.name ?? ''}`; const list = c.ec.globalState.get<string[]>(key, []);
+  if (list.includes(host)) return true;
+  const a = await vscode.window.showWarningMessage(`Send credentials of environment "${p.env?.name ?? 'none'}" to ${host}?`, { modal: true }, 'Approve'); if (a !== 'Approve') return false;
+  await c.ec.globalState.update(key, [...list, host]); return true;
+}
+
+export interface ExecResult { p: Prepared; res: WireResponse; pre?: ScriptResult; post?: ScriptResult; row: RunRow; wire: WireRequest }
+export async function execute(c: Ctx, path: string, req: RequestFile, signal?: AbortSignal, iteration?: Record<string, string>, p0?: Prepared): Promise<ExecResult> {
+  const trusted = vscode.workspace.isTrusted; const cfg = vscode.workspace.getConfiguration('entityApi'); let p = p0 ?? await prepare(c, path, req);
+  const scr = (req.scripts as { enabled?: boolean; preRequest?: string; postResponse?: string } | undefined);
+  let pre: ScriptResult | undefined; const vars = () => ({ environment: { ...c.runtime }, variables: { ...(iteration ?? {}) }, globals: {}, collection: {} });
+  if (trusted && scr?.enabled && scr.preRequest) {
+    pre = await runScript({ code: scr.preRequest, vars: vars(), request: { method: p.out.wire.method, url: p.out.wire.url, headers: p.out.wire.headers }, info: { requestName: req.name } });
+    Object.assign(c.runtime, pre.vars.environment, pre.vars.variables); if (pre.ok) { p = await prepare(c, path, req); p.out.wire.headers = mergeHeaders(p.out.wire.headers, pre.requestHeaders); }
+  }
+  const env: AuthEnv = { secretValue: (v) => String(v ?? ''), tokenCache: c.tokens(p.root), netrc: undefined, openBrowser: (u) => c.browserAuth(u), prompt: async (m) => { await vscode.window.showInformationMessage(m, { modal: true }); return ''; } };
+  const sec = async (v: unknown) => { const m = /^\{\{(\w+)\}\}$/.exec(String(v ?? '')); if (!m) return String(v ?? ''); const sc = await c.scopes(p.root, p.env, p.folders); return sc.environment?.[m[1]] ?? sc.runtime?.[m[1]] ?? ''; };
+  if (p.auth) { const a: Auth = { ...p.auth }; for (const k of Object.keys(a)) if (typeof a[k] === 'string') a[k] = await sec(a[k]); p.auth = a; }
+  env.secretValue = (v) => String(v ?? '');
+  let wire = p.out.wire; const sender = (r: WireRequest) => send(r, signal, cfg.get('responseCapMB', 5) * 1024 * 1024);
+  try { wire = await applyAuth(wire, p.auth, sender, env); } catch (e) { const res: WireResponse = { status: 0, statusText: 'ERR', headers: [], body: Buffer.alloc(0), truncated: false, timeMs: 0, error: (e as Error).message }; return { p, res, pre, wire, row: evaluate(req, res) }; }
+  const res = await sendWithChallenge(wire, p.auth, sender, env);
+  for (const x of extractVars(req.extract, res)) c.runtime[x.variable] = x.value;
+  const sc = res.headers.filter(([k]) => k.toLowerCase() === 'set-cookie').map(([, v]) => v);
+  if (sc.length && c.jarOn(req)) await c.setJar(p.root, p.env?.name, ingest(await c.jar(p.root, p.env?.name), new URL(wire.url).hostname, sc));
+  let post: ScriptResult | undefined;
+  if (trusted && scr?.enabled && scr.postResponse) { post = await runScript({ code: scr.postResponse, vars: vars(), request: { method: wire.method, url: wire.url, headers: wire.headers }, response: { code: res.status, status: res.statusText, headers: res.headers, body: res.body.toString('utf8'), responseTime: res.timeMs }, info: { requestName: req.name } }); Object.assign(c.runtime, post.vars.environment, post.vars.variables); }
+  const row = evaluate(req, res, { correlationSent: p.out.correlationId, correlationHeader: cfg.get('correlationHeader', 'X-Request-Id') });
+  if (post) { for (const t of post.tests) { row.results = [...(row.results ?? []), { assertion: { type: 'status' } as never, ok: t.ok, reason: t.ok ? `test "${t.name}" passed` : `test "${t.name}" failed: ${t.error}` }]; if (!t.ok && row.status === 'PASS') { row.status = 'FAIL'; row.reason = `test "${t.name}" failed: ${t.error}`; } } if (!post.ok) { row.status = 'FAIL'; row.reason = `script error: ${post.error}${post.line ? ` (line ${post.line})` : ''}`; } }
+  return { p, res, pre, post, row, wire };
+}
+const mergeHeaders = (a: [string, string][], b: [string, string][]) => { const m = new Map(b.map(([k, v]) => [k.toLowerCase(), [k, v] as [string, string]])); const out = a.filter(([k]) => !m.has(k.toLowerCase())); return [...out, ...m.values()]; };
+
 class Panel {
-  abort?: AbortController; lastRes?: WireResponse; lastReq!: RequestFile; private p: vscode.WebviewPanel;
+  abort?: AbortController; lastRes?: WireResponse; lastRow?: RunRow; lastReq!: RequestFile; private p: vscode.WebviewPanel;
   constructor(private c: Ctx, public path: string, private req: RequestFile) {
     this.p = vscode.window.createWebviewPanel('entityApi.request', req.name, vscode.ViewColumn.Active, { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(c.ec.extensionUri, 'media')] });
     this.p.onDidDispose(() => { this.abort?.abort(); c.panels.delete(path); });
@@ -111,6 +182,7 @@ class Panel {
         if (ok) await vscode.env.clipboard.writeText((await this.curl(this.lastReq, false)).text); break;
       }
       case 'cancel': this.abort?.abort(); break;
+      case 'filter': { const path = (m as { path?: string }).path ?? ''; try { const r = jsonPath(JSON.parse(this.lastRes?.body.toString('utf8') ?? 'null'), path); this.post({ type: 'filterResult', text: JSON.stringify(r.length === 1 ? r[0] : r, null, 2) }); } catch (e) { this.post({ type: 'filterResult', text: (e as Error).message }); } break; }
       case 'openResponse': if (this.lastRes) await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: this.lastRes.body.toString('utf8'), language: 'json' })); break;
       case 'send': await this.doSend(m.request!); break;
     }
@@ -118,29 +190,32 @@ class Panel {
   async doSend(req: RequestFile) {
     const c = this.c;
     if (!vscode.workspace.isTrusted) { void vscode.window.showWarningMessage('Sending is disabled in untrusted workspaces.'); return; }
-    const { root, out, env } = await prepare(c, this.path, req);
-    if (out.cycle) { void vscode.window.showErrorMessage(`Variable cycle: ${out.cycle.join(' -> ')}. Nothing sent.`); return; }
-    if (out.missing.length) { const a = await vscode.window.showWarningMessage(`Undefined variables: ${out.missing.join(', ')}`, 'Send anyway', 'Cancel'); if (a !== 'Send anyway') return; }
+    const p = await prepare(c, this.path, req);
+    if (p.out.cycle) { void vscode.window.showErrorMessage(`Variable cycle: ${p.out.cycle.join(' -> ')}. Nothing sent.`); return; }
+    if (p.out.missing.length) { const a = await vscode.window.showWarningMessage(`Undefined variables: ${p.out.missing.join(', ')}`, 'Send anyway', 'Cancel'); if (a !== 'Send anyway') return; }
+    if (!(await approveHost(c, p))) { void vscode.window.showInformationMessage('Nothing sent: host not approved.'); return; }
     this.abort = new AbortController(); this.post({ type: 'sending', value: true });
-    const cap = vscode.workspace.getConfiguration('entityApi').get('responseCapMB', 5) * 1024 * 1024;
-    const res = await send(out.wire, this.abort.signal, cap); this.lastRes = res; logWire(c, out.wire, res);
-    for (const x of extractVars(req.extract, res)) c.runtime[x.variable] = x.value;
-    const row = evaluate(req, res, { correlationSent: out.correlationId, correlationHeader: vscode.workspace.getConfiguration('entityApi').get('correlationHeader', 'X-Request-Id') });
-    const body = res.body.toString('utf8');
-    await addHistory(c, { at: Date.now(), env: env?.name, request: req, status: res.status, error: res.error, ms: res.timeMs });
-    this.post({ type: 'response', response: { status: res.status, statusText: res.statusText, headers: res.headers, body, size: res.body.length, timeMs: res.timeMs, truncated: res.truncated, error: res.error, pretty: /json/i.test(res.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? ''), raw: toCurl(out.wire, { shell: 'bash', redact: maskHeader }), checks: row.results?.map((r) => ({ ok: r.ok, reason: r.reason })) } });
-    void root;
+    const r = await execute(c, this.path, req, this.abort.signal, undefined, p); const res = r.res; this.lastRes = res; logWire(c, r.wire, res);
+    for (const l of [...(r.pre?.console ?? []), ...(r.post?.console ?? [])]) c.out.appendLine(`script: ${l}`);
+    await addHistory(c, { at: Date.now(), env: r.p.env?.name, request: req, status: res.status, error: res.error, ms: res.timeMs, response: { headers: res.headers, body: res.body.toString('utf8').slice(0, 200000) } });
+    await c.ec.workspaceState.update(`last:${this.path}`, { status: r.row.status, reason: r.row.reason, at: Date.now() });
+    this.lastRow = r.row;
+    const body = res.body.toString('utf8'); const ct = res.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '';
+    this.post({ type: 'response', response: { status: res.status, statusText: res.statusText, headers: res.headers, body, hex: hexDump(res.body.subarray(0, 4096)), size: res.body.length, timeMs: res.timeMs, truncated: res.truncated, error: res.error, pretty: /json/i.test(ct), image: /^image\/(png|jpeg|gif|webp)/.test(ct) ? `data:${ct.split(';')[0]};base64,${res.body.toString('base64')}` : undefined, html: /html/i.test(ct) ? body.slice(0, 500000) : undefined, table: tableOf(body), raw: toCurl(r.wire, { shell: 'bash', redact: maskHeader }), timeline: { ...res.timings, remoteIp: res.remoteIp, protocol: res.protocol, cert: res.cert, proxy: res.proxyUsed, certUsed: (r.p.out as { certUsed?: string }).certUsed }, correlation: corr(r.p.out.correlationId, res), checks: r.row.results?.map((k) => ({ ok: k.ok, reason: k.reason })), status2: r.row.status, reason: r.row.reason } });
   }
 }
 
-async function addHistory(c: Ctx, entry: Record<string, unknown>) {
+const corr = (sent: string | undefined, res: WireResponse) => { const e = res.headers.find(([k]) => k.toLowerCase() === 'x-request-id')?.[1]; return !sent ? undefined : e === undefined ? 'none' : e === sent ? 'same' : 'replaced'; };
+export const hexDump = (b: Buffer) => { const out: string[] = []; for (let i = 0; i < b.length; i += 16) { const c = b.subarray(i, i + 16); out.push(`${i.toString(16).padStart(8, '0')}  ${[...c].map((x) => x.toString(16).padStart(2, '0')).join(' ').padEnd(47)}  ${[...c].map((x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('')}`); } return out.join('\n'); };
+
+export async function addHistory(c: Ctx, entry: Record<string, unknown>) {
   const dir = c.ec.storageUri; if (!dir) return; const file = vscode.Uri.joinPath(dir, 'history.json');
   let list: unknown[] = []; try { list = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(file)).toString()); } catch { /* first entry */ }
   list.unshift(entry); list.length = Math.min(list.length, vscode.workspace.getConfiguration('entityApi').get('historyLimit', 500));
   await vscode.workspace.fs.createDirectory(dir); await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(list)));
 }
 
-const tree = new vscode.EventEmitter<void>();
+export const tree = new vscode.EventEmitter<void>();
 type Node = { root: string; item?: Item } | { root: string; header: true };
 class TreeProv implements vscode.TreeDataProvider<Node> {
   onDidChangeTreeData = tree.event;
@@ -161,7 +236,7 @@ class TreeProv implements vscode.TreeDataProvider<Node> {
 }
 
 export async function activate(ec: vscode.ExtensionContext) {
-  const c = new Ctx(ec); await c.reload();
+  const c = new Ctx(ec); throwDir = ec.storageUri ?? ec.globalStorageUri; cleanupThrowaway(); await c.reload();
   const prov = new TreeProv(c); const view = vscode.window.createTreeView('entityApi.tree', { treeDataProvider: prov, dragAndDropController: undefined });
   ec.subscriptions.push(view, c.out, c.status);
   const refresh = async () => { await c.reload(); tree.fire(); await updateStatus(); };
@@ -212,19 +287,32 @@ export async function activate(ec: vscode.ExtensionContext) {
     const root = n?.root ?? (await pickRoot()); if (!root) return; await c.reload();
     const items = n && 'item' in n && n.item?.type === 'folder' ? n.item.children : c.items.get(root) ?? [];
     const flat = flattenRequests(items, n && 'item' in n && n.item?.type === 'folder' ? [n.item.data] : []); const rows: RunRow[] = [];
+    // runner extras (FR-096): iterations from a CSV/JSON data file, delay, stop on failure
+    const opts = await vscode.window.showQuickPick([{ label: 'Run once', v: 'once' }, { label: 'Run with options (iterations, delay, data file, stop on failure)', v: 'opts' }], { placeHolder: 'Runner' }); if (!opts) return;
+    let iterations = 1; let delay = 0; let stopOnFail = false; let data: Record<string, string>[] = [{}];
+    if (opts.v === 'opts') {
+      const it = await vscode.window.showInputBox({ prompt: 'Iterations (ignored when a data file is chosen)', value: '1' }); iterations = Math.max(1, Number(it) || 1); delay = Number(await vscode.window.showInputBox({ prompt: 'Delay between requests (ms)', value: '0' })) || 0;
+      stopOnFail = (await vscode.window.showQuickPick(['Continue after failures', 'Stop on first failure'])) === 'Stop on first failure';
+      const df = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { Data: ['csv', 'json'] }, title: 'Data file (cancel to skip)' });
+      if (df) { const outside = !norm(df[0].fsPath).toLowerCase().startsWith(root.toLowerCase()); if (outside && !vscode.workspace.isTrusted) return void vscode.window.showWarningMessage('Data files outside the workspace are blocked in untrusted workspaces.'); data = parseDataFile(Buffer.from(await vscode.workspace.fs.readFile(df[0])).toString('utf8')); } else data = Array.from({ length: iterations }, () => ({}));
+    }
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Running requests', cancellable: true }, async (prog, tok) => {
       const ac = new AbortController(); tok.onCancellationRequested(() => ac.abort());
-      for (const f of flat) {
-        if (tok.isCancellationRequested) break; prog.report({ message: f.data.name });
-        const { out } = await prepare(c, f.path, f.data);
-        if (out.skip) { rows.push({ id: f.data.id, name: f.data.name, status: 'SKIP', reason: out.skip }); continue; }
-        const res = await send(out.wire, ac.signal); logWire(c, out.wire, res);
-        for (const x of extractVars(f.data.extract, res)) c.runtime[x.variable] = x.value;
-        rows.push(evaluate(f.data, res, { correlationSent: out.correlationId }));
+      outer: for (const [iter, row] of data.entries()) for (const f of flat) {
+        if (tok.isCancellationRequested) break outer; prog.report({ message: `${f.data.name}${data.length > 1 ? ` (#${iter + 1})` : ''}` });
+        const saved = { ...c.runtime }; Object.assign(c.runtime, row);
+        const out = (await prepare(c, f.path, f.data)).out; const nm = data.length > 1 ? `${f.data.name} #${iter + 1}` : f.data.name;
+        if (out.skip) { rows.push({ id: f.data.id, name: nm, status: 'SKIP', reason: out.skip }); Object.keys(row).forEach((k) => (k in saved ? (c.runtime[k] = saved[k]) : delete c.runtime[k])); continue; }
+        const r = await execute(c, f.path, f.data, ac.signal, row); logWire(c, r.wire, r.res); r.row.name = nm; rows.push(r.row);
+        Object.keys(row).forEach((k) => (k in saved ? (c.runtime[k] = saved[k]) : delete c.runtime[k]));
+        if (stopOnFail && r.row.status !== 'PASS') break outer; if (delay) await new Promise((ok) => setTimeout(ok, delay));
       }
     });
     const s = summarize(rows); c.out.appendLine(s.text); rows.forEach((r) => c.out.appendLine(`${r.status}  ${r.name}  ${r.reason}`)); c.out.show(true);
-    const a = await vscode.window.showInformationMessage(s.text, 'Save JUnit report'); if (a) { const f = await vscode.window.showSaveDialog({ filters: { XML: ['xml'] }, defaultUri: U(`${root}/report.xml`) }); if (f) await vscode.workspace.fs.writeFile(f, Buffer.from(junit(s))); }
+    const a = await vscode.window.showInformationMessage(s.text, 'Save report'); if (!a) return;
+    const fmt = await vscode.window.showQuickPick(['JUnit XML', 'JSON', 'HTML']); if (!fmt) return; const f = await vscode.window.showSaveDialog({ defaultUri: U(`${root}/report.${fmt === 'JUnit XML' ? 'xml' : fmt === 'JSON' ? 'json' : 'html'}`) }); if (!f) return;
+    const esc = (x: string) => x.replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[ch]!);
+    await vscode.workspace.fs.writeFile(f, Buffer.from(fmt === 'JUnit XML' ? junit(s) : fmt === 'JSON' ? JSON.stringify({ summary: s.text, rows: s.rows.map(({ results: _r, ...x }) => x) }, null, 2) : `<!doctype html><meta charset="utf-8"><title>Run report</title><h1>${esc(s.text)}</h1><table border="1">${s.rows.map((r) => `<tr><td>${r.status}</td><td>${esc(r.name)}</td><td>${esc(r.reason)}</td></tr>`).join('')}</table>`));
   });
   const writeNode = async (root: string, parent: string | undefined, n: ImportedNode) => {
     const store = c.store(root); const d = await store.newFolder(parent, n.folder.name);
@@ -258,6 +346,9 @@ export async function activate(ec: vscode.ExtensionContext) {
   const move = (pos: Position) => () => { c.layout = { ...c.layout, response: pos }; c.panels.forEach((p) => p.post({ type: 'layout', layout: c.layout })); };
   reg('entityApi.responseLeft', move('left')); reg('entityApi.responseRight', move('right')); reg('entityApi.responseTop', move('top')); reg('entityApi.responseBottom', move('bottom'));
   reg('entityApi.resetLayout', () => { c.layout = DEFAULT_LAYOUT; c.panels.forEach((p) => p.post({ type: 'layout', layout: DEFAULT_LAYOUT })); });
-  return { _test: { ctx: c } };
+  registerFeatures(c, reg, { refresh, pickRoot, open });
+  return { _test: { ctx: c, execute, prepare, reload: refresh } };
 }
-export function deactivate() {}
+export function deactivate() { cleanupThrowaway(); }
+let throwDir: vscode.Uri | undefined;
+function cleanupThrowaway() { if (!throwDir) return; for (const f of ['throwaway.crt.pem', 'throwaway.key.pem']) { try { require('node:fs').rmSync(vscode.Uri.joinPath(throwDir, f).fsPath, { force: true }); } catch { /* already gone */ } } }

@@ -1,20 +1,21 @@
 # Entity API Client
 
-An API client for VS Code. Requests are plain JSON files in `.entity/postman/` inside your project, so git shares them. Every request shows its curl command (redacted by default). No account, no telemetry.
+An API client for VS Code. Requests are plain JSON files in `.entity/postman/` inside your project, so git shares them. Every request shows its curl command (redacted by default). No account, no telemetry. Imports Postman, OpenAPI, Insomnia, HAR, `.http`, WSDL, Bruno, Thunder Client and Hoppscotch.
 
 ## Features
 
-- Side panel tree: requests, folders (nested), create, rename, duplicate, delete (to trash), Reopen as Text, broken or merge-conflicted files are shown with a warning and never rewritten.
-- Request editor: method, URL, params, headers (duplicates and truly empty headers kept), body modes (JSON, text, XML, HTML, form, GraphQL), auth (bearer, basic, API key, header pair, inherited from folders), assertions.
-- Response card: status, time, size, body, headers, raw request, checks. Move it left, right, top or bottom by dragging its header to an edge, the layout menu, or the commands `Entity API: Move Response Card ...`. Resize with the splitter (arrow keys, double-click to reset). The choice is a personal preference stored in VS Code, not in the project.
-- curl strip for bash, cmd, PowerShell 7 and Windows PowerShell 5.1; copy redacted or runnable; paste a curl command via "Import curl Command".
-- Environments (`.entity/postman/environments/*.env.json`, local overrides in `*.env.local.json`), status bar switcher, secret variables kept in VS Code SecretStorage (`Entity API: Set Secret Variable`), runtime variables from response extraction.
-- Variables `{{name}}` with scopes runtime > environment > folder, dynamic variables (`$guid`, `$timestamp`, `$randomInt`, ...), `{{$base64 x}}`, `{{$sha256 x}}`, `{{$hmacSha256 key x}}`, `{{$urlEncode x}}`.
-- Runner for a folder or the whole project with PASS/FAIL/SKIP and reasons, JUnit report.
-- Import Postman collection v2.1 and environments; export Postman 2.1.
-- Last 500 sends kept privately (extension storage).
+- **Tree and editor**: nested folders, create/rename/duplicate/delete (trash), broken or merge-conflicted files are shown and never rewritten. Request editor with params, headers (duplicates and truly empty headers kept), bodies (JSON, text, XML, HTML, form, GraphQL), auth, assertions, scripts, settings and docs.
+- **Movable cards**: drag the Response header to any edge, use the layout menu or `Entity API: Move Response Card Left/Right/Top/Bottom`; keyboard splitter; personal preference kept in VS Code, not in the project; stacks below 700 px.
+- **curl**: live curl for bash, cmd, PowerShell 7 and Windows PowerShell 5.1, redacted by default; import a curl command.
+- **Variables and environments**: scopes runtime > environment > folder, dynamic variables, `{{$base64 x}}`/`$sha256`/`$hmacSha256`/`$urlEncode`, secrets in SecretStorage bound to hosts, `.env.local.json` overrides, status bar switcher, base URL override.
+- **Auth**: bearer, basic, API key, header pair, OAuth 2.0 (client credentials, password, authorization code with PKCE, implicit, device code, refresh), JWT (HS/RS/ES/PS), Digest, AWS SigV4, OAuth 1.0a, Hawk, WSSE, NTLM, Akamai EdgeGrid, ASAP, netrc.
+- **TLS and network**: client certificates (PEM/PFX, mTLS), throwaway certificate, custom CA, TLS version and ciphers, proxy (from `http.proxy` or per environment, with bypass list and credentials), Unix sockets and Windows named pipes, redirects options, cookie jar and manager, timeline (connect/TLS/first byte, remote IP, certificate).
+- **Testing**: no-code assertions (status, regex, JSONPath, header, time, size, correlation echo), extraction, skip rules, sandboxed `pm.*` scripts (QuickJS WebAssembly), runner with iterations, data files, delay, stop on failure, JUnit/JSON/HTML reports, VS Code Test Explorer, snapshot tests, load test with k6 export, CLI (`dist/cli.js`, `entity-api run <folder>`).
+- **Protocols**: GraphQL (introspection, completion), WebSocket, Server-Sent Events, gRPC (unary, streaming, reflection), gRPC-Web helpers, Socket.IO, MQTT, SOAP/WSDL, MCP (stdio and HTTP), tRPC batch URLs.
+- **Servers**: local mock from saved examples, webhook listener (both 127.0.0.1, started on demand).
+- **Code generation** for ten languages and shell-script export; documentation export (HTML/Markdown); OpenAPI sync that keeps your edits.
 
-See `docs/usage.md`. Planned items not yet built are listed in `docs/implementation-status.md`.
+Docs: `docs/usage.md`, `docs/security.md`, `docs/migration.md`, `docs/pm-supported.md`, and `docs/implementation-status.md` (what is and is not built).
 
 ## Install
 
@@ -25,9 +26,7 @@ Marketplace: search "Entity API Client" (`TabishAliMughal.entity-api-client`), o
 ```
 npm install
 npm test                 # Vitest unit tests (core has no vscode import)
-npm run build            # typecheck + esbuild
-npm run test:integration # @vscode/test-electron smoke tests
+npm run build            # typecheck + esbuild (extension, CLI, lazy protocol bundles)
+npm run test:integration # @vscode/test-electron tests (set EAPI_TEST_CACHE to a folder with room for VS Code)
 npm run package          # .vsix via vsce
 ```
-
-Docs for the design live in the Entity root repo at `Extensions/Entity-Postman_vscode/docs/`.

@@ -71,7 +71,7 @@
   addEventListener('resize', applyLayout);
 
   // request editing
-  const tabs = ['Params', 'Headers', 'Body', 'Auth', 'Assertions'];
+  const tabs = ['Params', 'Headers', 'Body', 'Auth', 'Assertions', 'Scripts', 'Settings', 'Docs'];
   function lines(list) { return (list || []).map((h) => (h.enabled === false ? '# ' : '') + h.name + ': ' + h.value).join('\n'); }
   function parseLines(t) { return t.split('\n').filter((l) => l.trim()).map((l) => { const off = l.startsWith('# '); const s = off ? l.slice(2) : l; const i = s.indexOf(':'); return { name: (i < 0 ? s : s.slice(0, i)).trim(), value: i < 0 ? '' : s.slice(i + 1).trim(), enabled: !off }; }); }
   let tab = st.tab || 'Headers';
@@ -100,11 +100,25 @@
       }
     } else if (tab === 'Auth') {
       const a = (req.auth = req.auth || { type: 'inherit' });
-      const m = el('select'); ['inherit', 'none', 'bearer', 'basic', 'apiKey', 'headerPair'].forEach((x) => { const o = el('option', { value: x, textContent: x }); if (x === a.type) o.selected = true; m.append(o); });
+      const m = el('select'); ['inherit', 'none', 'bearer', 'basic', 'apiKey', 'headerPair', 'oauth2', 'jwt', 'digest', 'awsSigV4', 'oauth1', 'hawk', 'wsse', 'ntlm', 'edgegrid', 'asap', 'netrc'].forEach((x) => { const o = el('option', { value: x, textContent: x }); if (x === a.type) o.selected = true; m.append(o); });
       m.onchange = () => { req.auth = { type: m.value }; changed(); renderPane(); };
       p.append(m, el('div', { className: 'warn', textContent: 'Use {{variables}} (mark them secret in the environment); literal secrets are saved in the file.' }));
-      const fields = { bearer: ['token'], basic: ['username', 'password'], apiKey: ['name', 'value', 'in'], headerPair: ['idHeader', 'secretHeader', 'id', 'secret'] }[a.type] || [];
+      const fields = { bearer: ['token'], basic: ['username', 'password'], apiKey: ['name', 'value', 'in'], headerPair: ['idHeader', 'secretHeader', 'id', 'secret'], oauth2: ['grant', 'tokenUrl', 'authUrl', 'redirectUri', 'clientId', 'clientSecret', 'scope', 'username', 'password', 'clientAuth'], jwt: ['alg', 'secret', 'payload'], digest: ['username', 'password'], awsSigV4: ['accessKey', 'secretKey', 'region', 'service', 'sessionToken'], oauth1: ['consumerKey', 'consumerSecret', 'token', 'tokenSecret', 'method'], hawk: ['id', 'key', 'algorithm'], wsse: ['username', 'password'], ntlm: ['username', 'password', 'domain', 'workstation'], edgegrid: ['clientToken', 'clientSecret', 'accessToken'], asap: ['issuer', 'audience', 'keyId', 'privateKey'] }[a.type] || [];
       fields.forEach((f) => { const i = el('input', { value: a[f] || '', placeholder: f }); i.setAttribute('aria-label', f); i.addEventListener('input', () => { a[f] = i.value; changed(); }); p.append(el('div', { className: 'row' }, i)); });
+    } else if (tab === 'Scripts') {
+      const sc = (req.scripts = req.scripts || { enabled: false, preRequest: '', postResponse: '' });
+      const cb = el('input', { type: 'checkbox', checked: !!sc.enabled }); cb.setAttribute('aria-label', 'Enable scripts'); cb.onchange = () => { sc.enabled = cb.checked; changed(); };
+      p.append(el('label', {}, cb, document.createTextNode(' Enable scripts (sandboxed, trusted workspaces only; imported scripts start disabled)')), el('div', { textContent: 'Pre-request' }), area(sc.preRequest || '', (v) => (sc.preRequest = v)), el('div', { textContent: 'Post-response (pm.test, pm.expect, pm.environment.set ...)' }), area(sc.postResponse || '', (v) => (sc.postResponse = v)));
+    } else if (tab === 'Settings') {
+      const st = (req.settings = req.settings || {});
+      const num = (label, key, def) => { const i = el('input', { type: 'number', value: st[key] ?? def }); i.setAttribute('aria-label', label); i.oninput = () => { st[key] = Number(i.value); changed(); }; return el('div', { className: 'row' }, el('span', { textContent: label }), i); };
+      const chk = (label, key, def) => { const i = el('input', { type: 'checkbox', checked: st[key] === undefined ? def : !!st[key] }); i.setAttribute('aria-label', label); i.onchange = () => { st[key] = i.checked; changed(); renderPane(); }; return el('label', {}, i, document.createTextNode(' ' + label)); };
+      p.append(num('Timeout (s)', 'timeoutSeconds', 60), chk('Follow redirects', 'followRedirects', false), num('Max redirects', 'maxRedirects', 10), chk('Verify TLS certificate', 'verifyTls', true), chk('Send cookies', 'sendCookies', true), chk('Encode URL', 'encodeUrl', true));
+      if (st.verifyTls === false) p.append(el('div', { className: 'warn', textContent: 'TLS verification is OFF for this request.' }));
+      const cert = el('input', { value: req.certificate || 'auto', placeholder: 'auto, none or a name from certs.json' }); cert.setAttribute('aria-label', 'Certificate'); cert.oninput = () => { req.certificate = cert.value; changed(); }; p.append(el('div', { className: 'row' }, el('span', { textContent: 'Certificate' }), cert));
+      const ex = req.examples || []; p.append(el('div', { textContent: ex.length ? 'Examples: ' + ex.map((e) => e.name + ' (' + e.status + ')').join(', ') : 'No saved examples (use "Entity API: Save Response as Example").' }));
+    } else if (tab === 'Docs') {
+      p.append(el('div', { textContent: 'Description (Markdown, shown as text; never executed)' }), area(req.description || '', (v) => (req.description = v)));
     } else if (tab === 'Assertions') {
       p.append(el('div', { textContent: 'JSON list (data only, never run as code): [{"type":"status","equals":200}]' }));
       const bad = el('div', { className: 'warn' });
@@ -129,12 +143,27 @@
   let rtab = 'Body';
   function renderResp() {
     const c = $('resBody'); c.textContent = ''; const r = lastResp; if (!r) { c.textContent = 'Press Send (Ctrl+Enter). The response appears here.'; return; }
-    const sl = $('status'); sl.textContent = r.error ? 'ERR ' + r.error : r.status + ' ' + r.statusText + '  ' + r.timeMs + ' ms  ' + r.size + ' B' + (r.truncated ? ' (truncated)' : '');
+    const sl = $('status'); sl.textContent = r.error ? 'ERR ' + r.error : r.status + ' ' + r.statusText + '  ' + r.timeMs + ' ms  ' + r.size + ' B' + (r.truncated ? ' (truncated)' : '') + (r.timeline && r.timeline.certUsed ? '  cert: ' + r.timeline.certUsed : '') + (r.correlation ? '  id: ' + r.correlation : '');
     sl.className = r.error ? 'sE' : 's' + String(r.status)[0];
-    const bar = el('div', { className: 'tabs' }); ['Body', 'Headers', 'Raw request', 'Checks'].forEach((t) => { const b = el('button', { textContent: t }); b.setAttribute('aria-selected', String(t === rtab)); b.onclick = () => { rtab = t; renderResp(); }; bar.append(b); });
+    const bar = el('div', { className: 'tabs' }); ['Body', 'Headers', 'Preview', 'Hex', 'Table', 'Filter', 'Timeline', 'Raw request', 'Checks'].forEach((t) => { const b = el('button', { textContent: t }); b.setAttribute('aria-selected', String(t === rtab)); b.onclick = () => { rtab = t; renderResp(); }; bar.append(b); });
     c.append(bar);
     if (rtab === 'Body') { let t = r.body; if (r.pretty) { try { t = JSON.stringify(JSON.parse(r.body), null, 2); } catch (e) { /* keep raw */ } } c.append(el('pre', { textContent: t })); c.append(el('button', { textContent: 'Open in editor', onclick: () => vscode.postMessage({ type: 'openResponse' }) })); }
-    else if (rtab === 'Headers') c.append(el('pre', { textContent: r.headers.map((h) => h[0] + ': ' + h[1]).join('\n') }));
+    else if (rtab === 'Preview') {
+      if (r.image) c.append(el('img', { src: r.image, alt: 'Response image', style: 'max-width:100%' }));
+      else if (r.html) { const f = el('iframe', { sandbox: '', title: 'HTML preview (no scripts, no network)', style: 'width:100%;height:300px;border:1px solid var(--vscode-panel-border)' }); f.setAttribute('sandbox', ''); f.srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' + r.html; c.append(f); }
+      else c.append(el('div', { textContent: 'No preview for this content type.' }));
+    } else if (rtab === 'Hex') c.append(el('pre', { textContent: r.hex || '' }));
+    else if (rtab === 'Table') {
+      if (!r.table) c.append(el('div', { textContent: 'The response is not a JSON array of objects.' }));
+      else { const t = el('table'); const hr = el('tr'); r.table.columns.forEach((col, i) => { const th = el('th', { textContent: col, tabIndex: 0 }); th.setAttribute('role', 'button'); th.onclick = th.onkeydown = (e) => { if (e.type === 'keydown' && e.key !== 'Enter') return; r.table.rows.sort((a, b) => (a[i] > b[i] ? 1 : a[i] < b[i] ? -1 : 0)); renderResp(); }; hr.append(th); }); t.append(hr);
+        r.table.rows.slice(0, 500).forEach((row) => { const tr = el('tr'); row.forEach((v) => tr.append(el('td', { textContent: v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v) }))); t.append(tr); }); c.append(t);
+        const num = r.table.columns.findIndex((_, i) => r.table.rows.every((row) => typeof row[i] === 'number'));
+        if (num >= 0) { const max = Math.max(...r.table.rows.map((x) => x[num]), 1); const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '480'); svg.setAttribute('height', '120'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Bar chart of ' + r.table.columns[num]); const bw = 480 / Math.min(r.table.rows.length, 100); r.table.rows.slice(0, 100).forEach((row, i) => { const rc = document.createElementNS(NS, 'rect'); const h = (row[num] / max) * 110; rc.setAttribute('x', i * bw); rc.setAttribute('y', 120 - h); rc.setAttribute('width', Math.max(bw - 1, 1)); rc.setAttribute('height', h); rc.setAttribute('fill', 'currentColor'); svg.append(rc); }); c.append(svg); } }
+    } else if (rtab === 'Filter') {
+      const i = el('input', { placeholder: '$.data[0].id (JSONPath, no code is evaluated)', value: r.filter || '' }); i.setAttribute('aria-label', 'JSONPath filter'); const out = el('pre', { textContent: r.filterResult || '' });
+      i.oninput = () => vscode.postMessage({ type: 'filter', path: i.value }); r.filter = i.value; c.append(i, out); window.__filterOut = out;
+    } else if (rtab === 'Timeline') { const t = r.timeline || {}; c.append(el('pre', { textContent: ['Connect: ' + (t.connectMs ?? '-') + ' ms', 'TLS: ' + (t.tlsMs ?? '-') + ' ms', 'First byte: ' + (t.firstByteMs ?? '-') + ' ms', 'Total: ' + (t.totalMs ?? r.timeMs) + ' ms', 'Remote IP: ' + (t.remoteIp ?? '-'), 'Protocol: ' + (t.protocol ?? '-'), t.cert ? 'Certificate: ' + t.cert.subject + ' (expires ' + t.cert.validTo + ')' : '', t.certUsed ? 'Client certificate: ' + t.certUsed : '', t.proxy ? 'Proxy: ' + t.proxy : '', r.correlation ? 'Correlation id: ' + r.correlation : ''].filter(Boolean).join('\n') }));
+    } else if (rtab === 'Headers') c.append(el('pre', { textContent: r.headers.map((h) => h[0] + ': ' + h[1]).join('\n') }));
     else if (rtab === 'Raw request') c.append(el('pre', { textContent: r.raw }));
     else c.append(el('pre', { textContent: (r.checks || []).map((k) => (k.ok ? 'PASS ' : 'FAIL ') + k.reason).join('\n') || 'No assertions.' }));
   }
@@ -144,6 +173,7 @@
     if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; if (![...$('method').options].some((o) => o.value === req.method)) $('method').append(el('option', { value: req.method, textContent: req.method })), ($('method').value = req.method); $('shell').value = m.shell; $('title').textContent = req.name; renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
     else if (m.type === 'curl') { $('curlText').textContent = m.text; $('curlNote').textContent = m.note || ''; lastGenerated = m.generated; $('warn').textContent = m.missing.length ? 'Undefined variables: ' + m.missing.join(', ') : ''; if (tab === 'Headers') renderPane(); }
     else if (m.type === 'response') { lastResp = m.response; setSending(false); renderResp(); $('live').textContent = m.response.error ? 'Send failed' : 'Response ' + m.response.status; }
+    else if (m.type === 'filterResult') { if (lastResp) lastResp.filterResult = m.text; if (window.__filterOut) window.__filterOut.textContent = m.text; }
     else if (m.type === 'sending') setSending(m.value);
     else if (m.type === 'layout') setLayout(m.layout.response, m.layout.size, true);
     else if (m.type === 'saved') $('saveState').textContent = m.ok ? 'saved' : '';
