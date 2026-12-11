@@ -1,0 +1,26 @@
+body{font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground);margin:0;padding:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button,select,input,textarea{font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border,var(--vscode-panel-border));padding:3px 6px}
+button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer}
+button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.splitter:focus-visible{outline:1px solid var(--vscode-focusBorder)}
+#bar{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
+#url{flex:1;min-width:120px}
+#cards{flex:1;min-height:0;display:grid;gap:0;padding:0 6px}
+#cards[data-pos=right]{grid-template-columns:var(--a) 6px var(--b);grid-template-areas:"req split res"}
+#cards[data-pos=left]{grid-template-columns:var(--b) 6px var(--a);grid-template-areas:"res split req"}
+#cards[data-pos=bottom]{grid-template-rows:var(--a) 6px var(--b);grid-template-areas:"req" "split" "res"}
+#cards[data-pos=top]{grid-template-rows:var(--b) 6px var(--a);grid-template-areas:"res" "split" "req"}
+.card{min-width:0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--vscode-panel-border);overflow:hidden;position:relative}
+#reqCard{grid-area:req}#resCard{grid-area:res}.splitter{grid-area:split;background:var(--vscode-panel-border);cursor:col-resize}
+#cards[data-pos=top] .splitter,#cards[data-pos=bottom] .splitter{cursor:row-resize}
+.card>header{padding:4px 8px;background:var(--vscode-editor-groupHeader-tabsBackground);cursor:grab;user-select:none;display:flex;gap:6px;align-items:center}
+.card>.content{flex:1;overflow:auto;padding:6px;min-height:0}
+.drop{position:absolute;background:var(--vscode-editor-selectionBackground);opacity:.6;display:none;pointer-events:none;z-index:5}
+.tabs{display:flex;gap:2px;flex-wrap:wrap}.tabs button[aria-selected=true]{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+textarea{width:100%;box-sizing:border-box;min-height:140px;font-family:var(--vscode-editor-font-family)}
+pre{white-space:pre-wrap;word-break:break-all;font-family:var(--vscode-editor-font-family);margin:0}
+.row{display:flex;gap:4px;margin:2px 0}.row input{flex:1;min-width:0}
+.s2{color:var(--vscode-testing-iconPassed)}.s3{color:var(--vscode-textLink-foreground)}.s4,.s5,.sE{color:var(--vscode-testing-iconFailed)}
+#curl{padding:6px;border-top:1px solid var(--vscode-panel-border)}#curl pre{max-height:90px;overflow:auto}
+.warn{color:var(--vscode-editorWarning-foreground)}.locked{opacity:.6}
+.sr{position:absolute;left:-9999px}

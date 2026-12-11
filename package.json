@@ -1,0 +1,102 @@
+{
+  "name": "entity-api-client",
+  "displayName": "Entity API Client",
+  "description": "API client for VS Code: requests saved as files in your project, curl for every request, environments, assertions and a runner. No account, no telemetry. Imports Postman collections.",
+  "version": "26.12.11",
+  "icon": "media/icon.png",
+  "publisher": "TabishAliMughal",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode.git" },
+  "bugs": { "url": "https://github.com/TabishAliMughal/Entity-Postman_vscode/issues" },
+  "homepage": "https://github.com/TabishAliMughal/Entity-Postman_vscode#readme",
+  "keywords": ["api", "rest", "http", "curl", "postman", "client", "request"],
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Testing", "Other"],
+  "extensionKind": ["workspace"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onView:entityApi.tree", "onCommand:entityApi.newRequest", "onCommand:entityApi.importPostman", "onCommand:entityApi.importCurl"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": "limited", "description": "Sending requests is disabled in untrusted workspaces; viewing, editing and copying curl still work." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": { "activitybar": [{ "id": "entityApi", "title": "Entity API Client", "icon": "media/activity.svg" }] },
+    "views": { "entityApi": [{ "id": "entityApi.tree", "name": "Requests" }] },
+    "viewsWelcome": [{ "view": "entityApi.tree", "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Import Postman or curl](command:entityApi.importPostman)" }],
+    "commands": [
+      { "command": "entityApi.newRequest", "title": "New Request", "category": "Entity API", "icon": "$(add)" },
+      { "command": "entityApi.newFolder", "title": "New Folder", "category": "Entity API", "icon": "$(new-folder)" },
+      { "command": "entityApi.openRequest", "title": "Open Request", "category": "Entity API" },
+      { "command": "entityApi.send", "title": "Send", "category": "Entity API" },
+      { "command": "entityApi.cancel", "title": "Cancel Send", "category": "Entity API" },
+      { "command": "entityApi.switchEnv", "title": "Switch Environment", "category": "Entity API" },
+      { "command": "entityApi.newEnv", "title": "New Environment", "category": "Entity API" },
+      { "command": "entityApi.copyCurl", "title": "Copy as curl", "category": "Entity API" },
+      { "command": "entityApi.rename", "title": "Rename", "category": "Entity API" },
+      { "command": "entityApi.duplicate", "title": "Duplicate", "category": "Entity API" },
+      { "command": "entityApi.delete", "title": "Delete", "category": "Entity API" },
+      { "command": "entityApi.reopenAsText", "title": "Reopen as Text", "category": "Entity API" },
+      { "command": "entityApi.runFolder", "title": "Run Folder or Project", "category": "Entity API", "icon": "$(play)" },
+      { "command": "entityApi.importPostman", "title": "Import Postman Collection or Environment", "category": "Entity API" },
+      { "command": "entityApi.importCurl", "title": "Import curl Command", "category": "Entity API" },
+      { "command": "entityApi.exportPostman", "title": "Export Postman 2.1 Collection", "category": "Entity API" },
+      { "command": "entityApi.responseLeft", "title": "Move Response Card Left", "category": "Entity API" },
+      { "command": "entityApi.responseRight", "title": "Move Response Card Right", "category": "Entity API" },
+      { "command": "entityApi.responseTop", "title": "Move Response Card Top", "category": "Entity API" },
+      { "command": "entityApi.responseBottom", "title": "Move Response Card Bottom", "category": "Entity API" },
+      { "command": "entityApi.resetLayout", "title": "Reset Layout", "category": "Entity API" },
+      { "command": "entityApi.setSecret", "title": "Set Secret Variable", "category": "Entity API" },
+      { "command": "entityApi.refresh", "title": "Refresh", "category": "Entity API", "icon": "$(refresh)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "entityApi.newRequest", "when": "view == entityApi.tree", "group": "navigation" },
+        { "command": "entityApi.newFolder", "when": "view == entityApi.tree", "group": "navigation" },
+        { "command": "entityApi.runFolder", "when": "view == entityApi.tree", "group": "navigation" },
+        { "command": "entityApi.refresh", "when": "view == entityApi.tree", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "entityApi.copyCurl", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
+        { "command": "entityApi.duplicate", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
+        { "command": "entityApi.reopenAsText", "when": "view == entityApi.tree && viewItem == request", "group": "1_a" },
+        { "command": "entityApi.rename", "when": "view == entityApi.tree", "group": "2_b" },
+        { "command": "entityApi.delete", "when": "view == entityApi.tree", "group": "2_b" },
+        { "command": "entityApi.runFolder", "when": "view == entityApi.tree && viewItem == folder", "group": "1_a" },
+        { "command": "entityApi.newRequest", "when": "view == entityApi.tree && viewItem == folder", "group": "1_a" }
+      ]
+    },
+    "keybindings": [
+      { "command": "entityApi.send", "key": "ctrl+enter", "mac": "cmd+enter", "when": "activeWebviewPanelId == 'entityApi.request'" }
+    ],
+    "configuration": {
+      "title": "Entity API Client",
+      "properties": {
+        "entityApi.timeoutSeconds": { "type": "number", "default": 60, "description": "Request timeout." },
+        "entityApi.historyLimit": { "type": "number", "default": 500, "description": "Maximum stored history entries." },
+        "entityApi.responseCapMB": { "type": "number", "default": 5, "description": "Largest response body kept in memory." },
+        "entityApi.curlShell": { "type": "string", "enum": ["auto", "bash", "cmd", "powershell", "powershell5"], "default": "auto", "description": "Shell flavour used for curl output." },
+        "entityApi.correlationHeader": { "type": "string", "default": "X-Request-Id", "description": "Header carrying an automatic correlation id." }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && node esbuild.js",
+    "build:prod": "npm run typecheck && node esbuild.js --production",
+    "test": "vitest run",
+    "test:integration": "node esbuild.js --tests && node ./out/test/runTest.js",
+    "package": "npm run build:prod && vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build:prod"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.5",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

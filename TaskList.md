@@ -143,3 +143,12 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103
 105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4
 106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105
+
+## Implementation (2026-12-11 weekend run)
+
+107. [x] Decide D1/D2/D8 (published name "Entity API Client", id entity-api-client, folder .entity/postman, publisher TabishAliMughal as SVNWorkFlow), scaffold repo (TypeScript, esbuild, Vitest, test-electron), icon and MIT licence copied from the SVNWorkFlow setup. (2026-12-11) [backend-node]
+108. [x] Core library (no vscode import): variables, JSONPath, pipeline, sender, curl generator and parser, assertions, runner, store, Postman import/export, layout rules; 33 Vitest tests. (2026-12-11) [backend-node]
+109. [x] Extension host: tree, request editor webview with movable/resizable cards, environments, secrets, history, runner, imports/exports, commands. (2026-12-11) [backend-node]
+110. [x] Integration smoke tests with @vscode/test-electron. (2026-12-11) [tester]
+111. [x] Package .vsix and publish to the Marketplace (version 26.12.11). See docs/implementation-status.md for the requirements still open. (2026-12-11) [backend-node]
+112. [ ] Build the remaining requirements listed in docs/implementation-status.md (auth types, TLS and certificates, scripts sandbox, protocols, other imports, Test Explorer) and release them; tasks 4 to 17 spikes still open. [backend-node]

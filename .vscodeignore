@@ -1,0 +1,17 @@
+.vscode/**
+.vscode-test/**
+src/**
+test/**
+docs/**
+out/**
+node_modules/**
+**/*.map
+**/*.ts
+esbuild.js
+tsconfig.json
+vitest.config.ts
+TaskList.md
+CLAUDE.md
+.gitignore
+package-lock.json
+*.vsix
