@@ -5,7 +5,8 @@ import { uuid } from './util';
 export interface PipelineInput {
   request: RequestFile; folders: FolderFile[]; scopes: Scopes; baseUrl?: string; baseUrlOverride?: string;
   correlationHeader?: string; defaults?: { timeoutSeconds: number }; env?: NodeJS.ProcessEnv;
-  secrets?: (name: string) => string | undefined;
+  secrets?: (name: string) => string | undefined; ref?: import('./vars').RefFn;
+  identities?: Record<string, { id?: string; secret?: string }>;
 }
 export interface PipelineOutput { wire: WireRequest; missing: string[]; cycle?: string[]; correlationId?: string; generated: { name: string; value: string; locked: true }[]; inheritedAuth?: { from: string; auth: Auth }; skip?: string }
 
@@ -29,7 +30,7 @@ export function buildQuery(url: string, params: KV[]): string {
 export function buildWire(i: PipelineInput): PipelineOutput {
   const r = i.request; const missing: string[] = []; let cycle: string[] | undefined;
   const cache = new Map<string, string>();
-  const R = (s: string) => { const x = resolve(s, i.scopes, { env: i.env, cache }); missing.push(...x.missing); cycle ??= x.cycle; return x.text; };
+  const R = (s: string) => { const x = resolve(s, i.scopes, { env: i.env, cache, ref: i.ref }); missing.push(...x.missing); cycle ??= x.cycle; return x.text; };
 
   // inheritance: headers from folders (outer to inner) then request; auth from nearest non-inherit
   const hdrs: KV[] = []; let auth: Auth | undefined = r.auth; let from = 'request';
@@ -62,12 +63,21 @@ export function buildWire(i: PipelineInput): PipelineOutput {
   }
 
   const sec = (v: unknown) => { const s = String(v ?? ''); const m = /^\{\{(\w+)\}\}$/.exec(s); return m && i.secrets ? (i.secrets(m[1]) ?? R(s)) : R(s); };
-  if (auth) {
-    const a = auth;
-    if (a.type === 'bearer') gen('Authorization', `${a.prefix ?? 'Bearer'} ${sec(a.token)}`);
-    else if (a.type === 'basic') gen('Authorization', `Basic ${Buffer.from(`${R(String(a.username ?? ''))}:${sec(a.password)}`).toString('base64')}`);
-    else if (a.type === 'headerPair') { gen(String(a.idHeader ?? 'Client-Id'), R(String(a.id ?? ''))); gen(String(a.secretHeader ?? 'Client-Secret'), sec(a.secret)); }
-    else if (a.type === 'apiKey') { if (a.in === 'query') url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(String(a.name))}=${encodeURIComponent(sec(a.value))}`; else gen(String(a.name ?? 'X-API-Key'), sec(a.value)); }
+  const at = (r as { authTest?: { mode?: string; idMode?: string; secretMode?: string; identity?: string } }).authTest ?? {};
+  const wrong = () => `wrong-${uuid().slice(0, 8)}`; // never reuses the real secret (FR-041)
+  if (auth && at.mode !== 'none') {
+    let a: Auth = { ...auth };
+    if (at.mode === 'alternate' && i.identities?.[at.identity ?? '']) { const idn = i.identities[at.identity ?? '']; a = { ...a, id: idn.id ?? a.id, secret: idn.secret ?? a.secret, token: idn.secret ?? a.token, value: idn.secret ?? a.value }; }
+    const secretOf = (v: unknown) => (at.mode === 'wrong' ? wrong() : sec(v));
+    if (a.type === 'bearer') gen('Authorization', `${a.prefix ?? 'Bearer'} ${secretOf(a.token)}`);
+    else if (a.type === 'basic') gen('Authorization', `Basic ${Buffer.from(`${R(String(a.username ?? ''))}:${secretOf(a.password)}`).toString('base64')}`);
+    else if (a.type === 'headerPair') {
+      const idH = String(a.idHeader ?? 'Client-Id'); const seH = String(a.secretHeader ?? 'Client-Secret');
+      const field = (mode: string | undefined, value: string): string | undefined => (mode === 'missing' ? undefined : mode === 'empty' ? '' : mode === 'wrong' ? wrong() : value);
+      const idV = field(at.idMode, R(String(a.id ?? ''))); const seV = field(at.mode === 'wrong' ? 'wrong' : at.secretMode, sec(a.secret));
+      if (at.mode === 'query') { url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(idH)}=${encodeURIComponent(idV ?? '')}&${encodeURIComponent(seH)}=${encodeURIComponent(seV ?? '')}`; }
+      else { if (idV !== undefined) gen(idH, idV); if (seV !== undefined) gen(seH, seV); }
+    } else if (a.type === 'apiKey') { const val = secretOf(a.value); if (a.in === 'query' || at.mode === 'query') url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(String(a.name))}=${encodeURIComponent(val)}`; else gen(String(a.name ?? 'X-API-Key'), val); }
   }
 
   const ch = i.correlationHeader ?? 'X-Request-Id'; let correlationId: string | undefined;

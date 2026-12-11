@@ -16,6 +16,7 @@ import { snapshotDiff, docsHtml, docsMarkdown, trpcBatchUrl } from './core/misc'
 import { throwawayCert } from './core/certgen';
 import { removeCookie } from './core/cookies';
 import { send } from './core/send';
+import { detectCurl } from './core/syscurl';
 import { connectWs, type WsHandle } from './protocols/ws';
 import type { FolderFile, RequestFile } from './core/types';
 import { SCHEMA_VERSION } from './core/types';
@@ -102,6 +103,7 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
     await h.refresh(); void vscode.window.showInformationMessage(`OpenAPI sync: ${r.updated.length} updated, ${r.added.length} added, ${r.removed.length} no longer in the spec${r.removed.length ? ` (${r.removed.join(', ')})` : ''}.`);
   });
 
+  reg('entityApi.curlFeatures', async () => { const f = await detectCurl(); void vscode.window.showInformationMessage(f ? `System curl ${f.version}: HTTP/3 ${f.http3 ? 'yes' : 'no'}, Kerberos/SPNEGO ${f.spnego ? 'yes' : 'no'}, HTTP/2 ${f.http2 ? 'yes' : 'no'}, Unix sockets ${f.unixSocket ? 'yes' : 'no'}` : 'No system curl found.'); });
   reg('entityApi.baseUrl', async () => {
     const v = await vscode.window.showInputBox({ prompt: 'Base URL override for this session (empty clears)', value: c.baseOverride ?? '' }); c.baseOverride = v ? v.replace(/\/+$/, '') : undefined;
     void vscode.window.setStatusBarMessage(c.baseOverride ? `Base URL override: ${c.baseOverride}` : 'Base URL override cleared', 3000); c.panels.forEach((p) => void p.refreshCurl(p.lastReq));

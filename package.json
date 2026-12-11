@@ -66,7 +66,7 @@
     "viewsWelcome": [
       {
         "view": "entityApi.tree",
-        "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Import Postman or curl](command:entityApi.importPostman)"
+        "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Scratch Request](command:entityApi.newScratch)\n[Import (Postman, OpenAPI, curl, ...)](command:entityApi.importAny)"
       }
     ],
     "commands": [
@@ -358,6 +358,36 @@
         "command": "entityApi.mcp",
         "title": "MCP List Tools and Resources",
         "category": "Entity API"
+      },
+      {
+        "command": "entityApi.filterTree",
+        "title": "Filter Requests",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.filterTag",
+        "title": "Filter by Tag",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.addTag",
+        "title": "Add Tag",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.toggleFavourite",
+        "title": "Toggle Favourite",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.newScratch",
+        "title": "New Scratch Request",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.curlFeatures",
+        "title": "Show System curl Features",
+        "category": "Entity API"
       }
     ],
     "menus": {
@@ -381,22 +411,32 @@
           "command": "entityApi.refresh",
           "when": "view == entityApi.tree",
           "group": "navigation"
+        },
+        {
+          "command": "entityApi.filterTree",
+          "when": "view == entityApi.tree",
+          "group": "navigation"
+        },
+        {
+          "command": "entityApi.filterTag",
+          "when": "view == entityApi.tree",
+          "group": "1_filter"
         }
       ],
       "view/item/context": [
         {
           "command": "entityApi.copyCurl",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_a"
         },
         {
           "command": "entityApi.duplicate",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_a"
         },
         {
           "command": "entityApi.reopenAsText",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_a"
         },
         {
@@ -421,43 +461,53 @@
         },
         {
           "command": "entityApi.codegen",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_b"
         },
         {
           "command": "entityApi.snapshot",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_b"
         },
         {
           "command": "entityApi.loadTest",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_b"
         },
         {
           "command": "entityApi.saveExample",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_b"
         },
         {
           "command": "entityApi.wsConnect",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_c"
         },
         {
           "command": "entityApi.sse",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_c"
         },
         {
           "command": "entityApi.graphqlIntrospect",
-          "when": "view == entityApi.tree && viewItem == request",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_c"
         },
         {
           "command": "entityApi.exportScript",
           "when": "view == entityApi.tree && viewItem == folder",
           "group": "1_b"
+        },
+        {
+          "command": "entityApi.addTag",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.toggleFavourite",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
+          "group": "1_a"
         }
       ]
     },
@@ -517,6 +567,11 @@
           "type": "string",
           "default": "",
           "description": "Proxy URL; empty follows http.proxy."
+        },
+        "entityApi.chainRunFirst": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run requests referenced by {{req.<name>.response...}} before sending."
         }
       }
     }

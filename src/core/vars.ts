@@ -30,7 +30,8 @@ function fn(expr: string): string | undefined {
 
 export interface ResolveResult { text: string; missing: string[]; cycle?: string[]; used: { name: string; scope: string }[] }
 
-export function resolve(text: string, scopes: Scopes, opts: { env?: NodeJS.ProcessEnv; cache?: Map<string, string> } = {}): ResolveResult {
+export type RefFn = (ref: string) => string | undefined | null;
+export function resolve(text: string, scopes: Scopes, opts: { env?: NodeJS.ProcessEnv; cache?: Map<string, string>; ref?: RefFn } = {}): ResolveResult {
   const missing: string[] = []; const used: ResolveResult['used'] = []; let cycle: string[] | undefined;
   const cache = opts.cache ?? new Map<string, string>();
   const run = (t: string, stack: string[]): string => {
@@ -40,6 +41,7 @@ export function resolve(text: string, scopes: Scopes, opts: { env?: NodeJS.Proce
       prev = cur;
       cur = cur.replace(/\{\{([^{}]*)\}\}/g, (whole, raw: string) => {
         const name = raw.trim();
+        if (name.startsWith('req.') && opts.ref) { const v = opts.ref(name); if (v === undefined || v === null) { missing.push(name); return whole; } return v; }
         if (name.startsWith('$env.') ) return opts.env?.[name.slice(5)] ?? (missing.push(name), whole);
         if (name.startsWith('$')) {
           const f = fn(name); if (f !== undefined) return f;

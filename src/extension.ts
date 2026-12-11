@@ -17,6 +17,8 @@ import { ingest, cookieHeader, type Jar } from './core/cookies';
 import type { Token } from './core/auth';
 import type { Auth, WireRequest } from './core/types';
 import { registerFeatures } from './features';
+import { detectCurl, sendViaCurl } from './core/syscurl';
+import { makeRef, referenced, type StoredResponse } from './core/chain';
 import { tableOf, parseDataFile } from './core/misc';
 import { jsonPath } from './core/jsonpath';
 
@@ -38,6 +40,9 @@ export class Ctx {
   runtime: Record<string, string> = {};
   panels = new Map<string, Panel>();
   baseOverride?: string;
+  last = new Map<string, StoredResponse>();
+  findReq(root: string, key: string) { return flattenRequests(this.items.get(root) ?? []).find((x) => x.data.id === key || x.data.name === key); }
+  lastOf(key: string): StoredResponse | undefined { const hit = this.roots().map((r) => this.findReq(r, key)).find(Boolean); return this.last.get(hit?.data.id ?? key) ?? this.ec.workspaceState.get<StoredResponse>(`lastres:${hit?.data.id ?? key}`); }
   private tok = new Map<string, Token>();
   tokens(_root: string) { return { get: (k: string) => this.tok.get(k), set: (k: string, t: Token) => void this.tok.set(k, t) }; }
   jarOn(r: RequestFile) { return r.settings?.sendCookies !== false; }
@@ -76,7 +81,7 @@ export async function prepare(c: Ctx, path: string, req: RequestFile): Promise<P
   const root = c.rootOf(path) ?? c.roots()[0]; const items = c.items.get(root) ?? []; const flat = flattenRequests(items).find((x) => x.path === path);
   const folders = flat?.folders ?? []; const { env } = await c.envFor(root);
   const scopes = await c.scopes(root, env, folders); const cfg = vscode.workspace.getConfiguration('entityApi');
-  const out = buildWire({ request: req, folders, scopes, baseUrl: c.baseOverride ?? env?.defaults?.baseUrl, correlationHeader: cfg.get('correlationHeader', 'X-Request-Id'), defaults: { timeoutSeconds: cfg.get('timeoutSeconds', 60) }, env: vscode.workspace.isTrusted ? process.env : {} });
+  const out = buildWire({ request: req, folders, scopes, baseUrl: c.baseOverride ?? env?.defaults?.baseUrl, correlationHeader: cfg.get('correlationHeader', 'X-Request-Id'), defaults: { timeoutSeconds: cfg.get('timeoutSeconds', 60) }, env: vscode.workspace.isTrusted ? process.env : {}, ref: makeRef((k) => c.lastOf(k)), identities: (env?.defaults as { identities?: Record<string, { id?: string; secret?: string }> } | undefined)?.identities });
   const d = (env?.defaults ?? {}) as Record<string, unknown>;
   if (d.verifyTls === false && req.settings?.verifyTls === undefined) out.wire.verifyTls = false;
   const tlsOpt: NonNullable<WireRequest['tls']> = {};
@@ -111,7 +116,12 @@ export async function approveHost(c: Ctx, p: Prepared): Promise<boolean> {
 
 export interface ExecResult { p: Prepared; res: WireResponse; pre?: ScriptResult; post?: ScriptResult; row: RunRow; wire: WireRequest }
 export async function execute(c: Ctx, path: string, req: RequestFile, signal?: AbortSignal, iteration?: Record<string, string>, p0?: Prepared): Promise<ExecResult> {
-  const trusted = vscode.workspace.isTrusted; const cfg = vscode.workspace.getConfiguration('entityApi'); let p = p0 ?? await prepare(c, path, req);
+  const trusted = vscode.workspace.isTrusted; const cfg = vscode.workspace.getConfiguration('entityApi');
+  if (cfg.get('chainRunFirst', false) && !p0) {
+    const root0 = c.rootOf(path) ?? c.roots()[0]; const seen = new Set<string>([req.id]); const pending = referenced(JSON.stringify(req));
+    for (let k = pending.shift(); k; k = pending.shift()) { const dep = c.findReq(root0, k); if (!dep || seen.has(dep.data.id)) continue; seen.add(dep.data.id); pending.push(...referenced(JSON.stringify(dep.data))); await execute(c, dep.path, dep.data, signal, iteration); }
+  }
+  let p = p0 ?? await prepare(c, path, req);
   const scr = (req.scripts as { enabled?: boolean; preRequest?: string; postResponse?: string } | undefined);
   let pre: ScriptResult | undefined; const vars = () => ({ environment: { ...c.runtime }, variables: { ...(iteration ?? {}) }, globals: {}, collection: {} });
   if (trusted && scr?.enabled && scr.preRequest) {
@@ -124,7 +134,15 @@ export async function execute(c: Ctx, path: string, req: RequestFile, signal?: A
   env.secretValue = (v) => String(v ?? '');
   let wire = p.out.wire; const sender = (r: WireRequest) => send(r, signal, cfg.get('responseCapMB', 5) * 1024 * 1024);
   try { wire = await applyAuth(wire, p.auth, sender, env); } catch (e) { const res: WireResponse = { status: 0, statusText: 'ERR', headers: [], body: Buffer.alloc(0), truncated: false, timeMs: 0, error: (e as Error).message }; return { p, res, pre, wire, row: evaluate(req, res) }; }
-  const res = await sendWithChallenge(wire, p.auth, sender, env);
+  const st = req.settings as { transport?: string; http3?: boolean } | undefined; const kerberos = p.auth?.type === 'kerberos';
+  let res: WireResponse;
+  if (st?.transport === 'curl' || kerberos || st?.http3) {
+    const f = await detectCurl();
+    if (!f) res = { status: 0, statusText: 'ERR', headers: [], body: Buffer.alloc(0), truncated: false, timeMs: 0, error: 'system curl was not found on this machine' };
+    else if ((kerberos && !f.spnego) || (st?.http3 && !f.http3)) res = { status: 0, statusText: 'ERR', headers: [], body: Buffer.alloc(0), truncated: false, timeMs: 0, error: `${kerberos && !f.spnego ? 'Kerberos/SPNEGO' : 'HTTP/3'} needs a system curl that supports it; curl ${f.version} lacks it` };
+    else res = await sendViaCurl(wire, { http3: st?.http3, negotiate: kerberos, user: p.auth?.user as string | undefined, signal });
+  } else res = await sendWithChallenge(wire, p.auth, sender, env);
+  { const st = { status: res.status, headers: res.headers, body: res.body.toString('utf8').slice(0, 1048576), at: Date.now() }; c.last.set(req.id, st); void c.ec.workspaceState.update(`lastres:${req.id}`, st); }
   for (const x of extractVars(req.extract, res)) c.runtime[x.variable] = x.value;
   const sc = res.headers.filter(([k]) => k.toLowerCase() === 'set-cookie').map(([, v]) => v);
   if (sc.length && c.jarOn(req)) await c.setJar(p.root, p.env?.name, ingest(await c.jar(p.root, p.env?.name), new URL(wire.url).hostname, sc));
@@ -145,6 +163,7 @@ class Panel {
     this.lastReq = req;
   }
   reveal() { this.p.reveal(); }
+  dispose() { this.p.dispose(); }
   post(m: unknown) { void this.p.webview.postMessage(m); }
   html() {
     const w = this.p.webview, nonce = uuid().replace(/-/g, ''), m = (f: string) => w.asWebviewUri(vscode.Uri.joinPath(this.c.ec.extensionUri, 'media', f));
@@ -171,11 +190,11 @@ class Panel {
     const c = this.c;
     if (m.request) this.lastReq = m.request;
     switch (m.type) {
-      case 'ready': this.post({ type: 'init', request: this.req, layout: c.layout, shell: c.shell }); await this.refreshCurl(this.req); break;
-      case 'update': await this.refreshCurl(m.request!); break;
+      case 'ready': this.post({ type: 'init', request: this.req, layout: c.layout, shell: c.shell, last: c.ec.workspaceState.get(`last:${this.path}`) }); await this.refreshCurl(this.req); break;
+      case 'update': if (this.path.startsWith('scratch:')) await c.ec.workspaceState.update(`draft:${this.path}`, m.request); await this.refreshCurl(m.request!); break;
       case 'layout': c.layout = sanitize(m.layout); break;
       case 'shell': await vscode.workspace.getConfiguration('entityApi').update('curlShell', m.shell, vscode.ConfigurationTarget.Global); await this.refreshCurl(this.lastReq); break;
-      case 'save': { const root = c.rootOf(this.path)!; await c.store(root).saveRequest(this.path, m.request!); this.post({ type: 'saved', ok: true }); await c.reload(); tree.fire(); break; }
+      case 'save': if (this.path.startsWith('scratch:')) { await saveScratch(c, this, m.request!); break; } { const root = c.rootOf(this.path)!; await c.store(root).saveRequest(this.path, m.request!); this.post({ type: 'saved', ok: true }); await c.reload(); tree.fire(); break; }
       case 'copyCurl': await vscode.env.clipboard.writeText((await this.curl(this.lastReq)).text); void vscode.window.showInformationMessage('curl copied (secrets redacted).'); break;
       case 'copyCurlRunnable': {
         const ok = await vscode.window.showWarningMessage('The runnable curl contains secret values. Copy it?', { modal: true }, 'Copy');
@@ -205,6 +224,13 @@ class Panel {
   }
 }
 
+async function saveScratch(c: Ctx, p: Panel, req: RequestFile) {
+  const roots = c.roots(); if (!roots.length) { void vscode.window.showInformationMessage('Open a folder to save requests.'); return; }
+  const root = roots.length === 1 ? roots[0] : await vscode.window.showQuickPick(roots, { placeHolder: 'Workspace folder' }); if (!root) return;
+  const dirs: { label: string; dir?: string }[] = [{ label: '(top level, direct request)' }]; const walk = (items: Item[], pre: string) => { for (const i of items) if (i.type === 'folder') { dirs.push({ label: pre + i.data.name, dir: i.dir }); walk(i.children, pre + i.data.name + ' / '); } }; walk(c.items.get(root) ?? [], '');
+  const where = await vscode.window.showQuickPick(dirs, { placeHolder: 'Save to...' }); if (!where) return; const name = await vscode.window.showInputBox({ prompt: 'Request name', value: req.name }); if (!name) return;
+  const r = await c.store(root).newRequest(where.dir, name, { ...req, name, id: uuid() }); await c.ec.workspaceState.update(`draft:${p.path}`, undefined); p.dispose(); await c.reload(); tree.fire(); c.panels.set(r.path, new Panel(c, r.path, r.data));
+}
 const corr = (sent: string | undefined, res: WireResponse) => { const e = res.headers.find(([k]) => k.toLowerCase() === 'x-request-id')?.[1]; return !sent ? undefined : e === undefined ? 'none' : e === sent ? 'same' : 'replaced'; };
 export const hexDump = (b: Buffer) => { const out: string[] = []; for (let i = 0; i < b.length; i += 16) { const c = b.subarray(i, i + 16); out.push(`${i.toString(16).padStart(8, '0')}  ${[...c].map((x) => x.toString(16).padStart(2, '0')).join(' ').padEnd(47)}  ${[...c].map((x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('')}`); } return out.join('\n'); };
 
@@ -216,28 +242,50 @@ export async function addHistory(c: Ctx, entry: Record<string, unknown>) {
 }
 
 export const tree = new vscode.EventEmitter<void>();
-type Node = { root: string; item?: Item } | { root: string; header: true };
-class TreeProv implements vscode.TreeDataProvider<Node> {
-  onDidChangeTreeData = tree.event;
+type Node = { root: string; item?: Item } | { root: string; header: true } | { root: string; favs: true };
+class TreeProv implements vscode.TreeDataProvider<Node>, vscode.TreeDragAndDropController<Node> {
+  onDidChangeTreeData = tree.event; filter = ''; tag = '';
+  dropMimeTypes = ['application/vnd.code.tree.entityapitree']; dragMimeTypes = ['application/vnd.code.tree.entityapitree'];
   constructor(private c: Ctx) {}
+  favs(root: string): string[] { return this.c.ec.globalState.get<string[]>(`favs:${root}`, []); }
+  match(i: Item): boolean {
+    if (i.type === 'broken') return !this.filter && !this.tag; if (i.type === 'folder') return i.children.some((x) => this.match(x));
+    const d = i.data; const f = this.filter.toLowerCase(); return (!this.tag || (d.tags ?? []).includes(this.tag)) && (!f || [d.name, d.url, d.method, ...(d.tags ?? [])].some((x) => String(x).toLowerCase().includes(f)));
+  }
   getTreeItem(n: Node): vscode.TreeItem {
+    if ('favs' in n) { const t = new vscode.TreeItem('Favourites', vscode.TreeItemCollapsibleState.Expanded); t.iconPath = new vscode.ThemeIcon('star-full'); t.contextValue = 'favs'; return t; }
     if ('header' in n) { const t = new vscode.TreeItem(n.root.split('/').pop() ?? n.root, vscode.TreeItemCollapsibleState.Expanded); t.contextValue = 'root'; return t; }
     const i = n.item!;
-    if (i.type === 'folder') { const t = new vscode.TreeItem(i.data.name, vscode.TreeItemCollapsibleState.Collapsed); t.contextValue = 'folder'; t.iconPath = new vscode.ThemeIcon('folder'); return t; }
+    if (i.type === 'folder') { const t = new vscode.TreeItem(i.data.name, this.filter || this.tag ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed); t.contextValue = 'folder'; t.iconPath = new vscode.ThemeIcon('folder'); t.id = i.dir; return t; }
     if (i.type === 'broken') { const t = new vscode.TreeItem(i.path.split('/').pop()!, vscode.TreeItemCollapsibleState.None); t.description = i.reason; t.iconPath = new vscode.ThemeIcon('warning'); t.contextValue = 'broken'; return t; }
-    const t = new vscode.TreeItem(`${i.data.method}  ${i.data.name}`, vscode.TreeItemCollapsibleState.None); t.contextValue = 'request'; t.tooltip = i.data.url; t.command = { command: 'entityApi.openRequest', title: 'Open', arguments: [n] }; return t;
+    const fav = this.favs(n.root).includes(i.data.id); const last = this.c.ec.workspaceState.get<{ status: string }>(`last:${i.path}`);
+    const t = new vscode.TreeItem(`${i.data.method}  ${i.data.name}`, vscode.TreeItemCollapsibleState.None); t.contextValue = fav ? 'request.fav' : 'request'; t.tooltip = `${i.data.url}${i.data.tags?.length ? `\nTags: ${i.data.tags.join(', ')}` : ''}`; t.description = [last?.status, ...(i.data.tags ?? []).map((x) => `#${x}`)].filter(Boolean).join(' '); t.id = `${n.root}|${i.path}`;
+    t.command = { command: 'entityApi.openRequest', title: 'Open', arguments: [n] }; return t;
   }
   getChildren(n?: Node): Node[] {
-    const roots = this.c.roots();
-    if (!n) return roots.length === 1 ? (this.c.items.get(roots[0]) ?? []).map((item) => ({ root: roots[0], item })) : roots.map((root) => ({ root, header: true as const }));
-    if ('header' in n) return (this.c.items.get(n.root) ?? []).map((item) => ({ root: n.root, item }));
-    return n.item?.type === 'folder' ? n.item.children.map((item) => ({ root: n.root, item })) : [];
+    const roots = this.c.roots(); const kids = (root: string, items: Item[]): Node[] => items.filter((i) => this.match(i)).map((item) => ({ root, item }));
+    const favNodes = (root: string): Node[] => { const f = this.favs(root); if (!f.length) return []; return [{ root, favs: true }]; };
+    if (!n) return roots.length === 1 ? [...favNodes(roots[0]), ...kids(roots[0], this.c.items.get(roots[0]) ?? [])] : roots.map((root) => ({ root, header: true as const }));
+    if ('header' in n) return [...favNodes(n.root), ...kids(n.root, this.c.items.get(n.root) ?? [])];
+    if ('favs' in n) { const f = this.favs(n.root); return flattenRequests(this.c.items.get(n.root) ?? []).filter((x) => f.includes(x.data.id) && this.match({ type: 'request', path: x.path, data: x.data })).map((x) => ({ root: n.root, item: { type: 'request' as const, path: x.path, data: x.data } })); }
+    return n.item?.type === 'folder' ? kids(n.root, n.item.children) : [];
+  }
+  handleDrag(src: readonly Node[], dt: vscode.DataTransfer) { dt.set(this.dragMimeTypes[0], new vscode.DataTransferItem(src.filter((x) => 'item' in x && x.item && x.item.type !== 'broken').map((x) => ({ root: x.root, path: (x as { item: Item }).item.type === 'folder' ? ((x as { item: { dir: string } }).item.dir) : (x as { item: { path: string } }).item.path })))); }
+  async handleDrop(target: Node | undefined, dt: vscode.DataTransfer) {
+    const raw = dt.get(this.dropMimeTypes[0]); if (!raw) return; const moved = raw.value as { root: string; path: string }[]; const root = target?.root ?? this.c.roots()[0]; if (!root) return;
+    const dest = target && 'item' in target && target.item?.type === 'folder' ? target.item.dir : target && 'item' in target && target.item?.type === 'request' ? target.item.path.slice(0, target.item.path.lastIndexOf('/')) : `${this.c.store(root).base}/items`;
+    for (const m of moved) {
+      if (m.root !== root || dest === m.path || dest.startsWith(m.path + '/')) continue; const name = m.path.slice(m.path.lastIndexOf('/') + 1); const parent = m.path.slice(0, m.path.lastIndexOf('/')); if (parent === dest) continue;
+      const taken = (await fsys.list(dest).catch(() => [])).map((e) => e.name.toLowerCase()); let to = name; for (let k = 2; taken.includes(to.toLowerCase()); k++) to = name.replace(/(\.request\.json)?$/, `-${k}$1`);
+      await fsys.rename(m.path, `${dest}/${to}`);
+    }
+    await this.c.reload(); tree.fire();
   }
 }
 
 export async function activate(ec: vscode.ExtensionContext) {
   const c = new Ctx(ec); throwDir = ec.storageUri ?? ec.globalStorageUri; cleanupThrowaway(); await c.reload();
-  const prov = new TreeProv(c); const view = vscode.window.createTreeView('entityApi.tree', { treeDataProvider: prov, dragAndDropController: undefined });
+  const prov = new TreeProv(c); const view = vscode.window.createTreeView('entityApi.tree', { treeDataProvider: prov, dragAndDropController: prov, showCollapseAll: true });
   ec.subscriptions.push(view, c.out, c.status);
   const refresh = async () => { await c.reload(); tree.fire(); await updateStatus(); };
   const updateStatus = async () => { const r = c.roots()[0]; if (!r) return c.status.hide(); const { env } = await c.envFor(r); c.status.text = `$(globe) ${env?.name ?? 'no environment'}${vscode.env.remoteName ? ` (${vscode.env.remoteName})` : ''}`; c.status.command = 'entityApi.switchEnv'; c.status.show(); };
@@ -250,6 +298,12 @@ export async function activate(ec: vscode.ExtensionContext) {
   const reg = (id: string, fn: (...a: never[]) => unknown) => ec.subscriptions.push(vscode.commands.registerCommand(id, fn as never));
 
   reg('entityApi.refresh', refresh);
+  reg('entityApi.filterTree', async () => { const v = await vscode.window.showInputBox({ prompt: 'Filter by name, URL, method or tag (empty clears)', value: prov.filter }); if (v !== undefined) { prov.filter = v; tree.fire(); } });
+  reg('entityApi.filterTag', async () => { const tags = new Set<string>(); for (const r of c.roots()) for (const x of flattenRequests(c.items.get(r) ?? [])) (x.data.tags ?? []).forEach((t) => tags.add(t)); const pick = await vscode.window.showQuickPick(['(clear)', ...tags], { placeHolder: 'Tag' }); if (pick) { prov.tag = pick === '(clear)' ? '' : pick; tree.fire(); } });
+  reg('entityApi.addTag', async (n?: Node) => { if (!n || !('item' in n) || n.item?.type !== 'request') return; const t = await vscode.window.showInputBox({ prompt: 'Tag' }); if (!t) return; n.item.data.tags = [...new Set([...(n.item.data.tags ?? []), t.trim()])]; await c.store(n.root).saveRequest(n.item.path, n.item.data); await refresh(); });
+  reg('entityApi.toggleFavourite', async (n?: Node) => { if (!n || !('item' in n) || n.item?.type !== 'request') return; const id = n.item.data.id; const k = `favs:${n.root}`; const l = ec.globalState.get<string[]>(k, []); await ec.globalState.update(k, l.includes(id) ? l.filter((x) => x !== id) : [...l, id]); tree.fire(); });
+  reg('entityApi.newScratch', async () => { const id = `scratch:${uuid()}`; const r: RequestFile = { schemaVersion: SCHEMA_VERSION, kind: 'request', id: uuid(), name: 'Scratch request', method: 'GET', url: 'https://httpbin.org/get' } as RequestFile; c.panels.set(id, new Panel(c, id, r)); });
+  for (const k of ec.workspaceState.keys().filter((x) => x.startsWith('draft:scratch:'))) { const d = ec.workspaceState.get<RequestFile>(k); const id = k.slice(6); if (d) c.panels.set(id, new Panel(c, id, d)); }
   reg('entityApi.newRequest', async (n?: Node) => {
     const root = n?.root ?? (await pickRoot()); if (!root) return;
     const name = await vscode.window.showInputBox({ prompt: 'Request name', value: 'New request' }); if (!name) return;

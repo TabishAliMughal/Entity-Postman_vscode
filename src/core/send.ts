@@ -2,6 +2,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
 import * as tls from 'node:tls';
+import * as http2 from 'node:http2';
 import { URL } from 'node:url';
 import type { WireRequest, WireResponse } from './types';
 
@@ -14,6 +15,24 @@ function connectViaProxy(proxy: URL, target: URL, auth?: string, timeout = 30000
     const req = http.request({ host: proxy.hostname, port: proxy.port || 80, method: 'CONNECT', path: `${target.hostname}:${target.port || 443}`, timeout, headers: { Host: `${target.hostname}:${target.port || 443}`, ...(auth ? { 'Proxy-Authorization': auth } : {}) } });
     req.on('connect', (res, socket) => (res.statusCode === 200 ? ok(socket) : (socket.destroy(), fail(new Error(`proxy CONNECT refused: ${res.statusCode}`)))));
     req.on('error', fail); req.on('timeout', () => req.destroy(new Error('proxy timeout'))); req.end();
+  });
+}
+
+function sendH2(cur: WireRequest, signal: AbortSignal | undefined, cap: number, t0: number): Promise<WireResponse | 'fallback'> {
+  return new Promise((resolve) => {
+    const u = new URL(cur.url); const tl = cur.tls ?? {}; let done = false; const end = (r: WireResponse | 'fallback') => { if (!done) { done = true; resolve(r); } };
+    const err = (m: string): WireResponse => ({ status: 0, statusText: 'ERR', headers: [], body: Buffer.alloc(0), truncated: false, timeMs: Date.now() - t0, error: m });
+    const client = http2.connect(u.origin, { ...(u.protocol === 'https:' ? { ALPNProtocols: ['h2', 'http/1.1'], rejectUnauthorized: cur.verifyTls, ca: tl.ca, cert: tl.cert, key: tl.key, pfx: tl.pfx, passphrase: tl.passphrase, minVersion: tl.minVersion, maxVersion: tl.maxVersion, servername: u.hostname } : {}) } as http2.SecureClientSessionOptions);
+    client.on('error', (e: NodeJS.ErrnoException) => { client.destroy(); end(/ALPN|ERR_HTTP2|ERR_SSL/.test(`${e.code}`) && u.protocol === 'https:' ? 'fallback' : err(/SELF_SIGNED|UNABLE_TO_VERIFY|CERT_/.test(e.code ?? '') ? `TLS verification failed (${e.code})` : e.message)); });
+    client.on('connect', () => { if (u.protocol === 'https:' && client.alpnProtocol !== 'h2') { client.destroy(); end('fallback'); } });
+    client.setTimeout(cur.timeoutMs, () => { client.destroy(); end(err(`timeout after ${cur.timeoutMs / 1000}s`)); });
+    signal?.addEventListener('abort', () => { client.destroy(); end(err('cancelled')); }, { once: true });
+    const hdrs: http2.OutgoingHttpHeaders = { ':method': cur.method, ':path': u.pathname + u.search }; for (const [k, v] of cur.headers) if (!/^(host|connection|transfer-encoding)$/i.test(k)) hdrs[k.toLowerCase()] = v;
+    const rq = client.request(hdrs); const chunks: Buffer[] = []; let size = 0; let truncated = false; let resHeaders: http2.IncomingHttpHeaders = {}; let tFirst = 0;
+    rq.on('close', () => { if (!resHeaders[':status'] && u.protocol === 'https:') { client.destroy(); end('fallback'); } }); rq.on('response', (h) => { resHeaders = h; tFirst = Date.now() - t0; }); rq.on('data', (c: Buffer) => { if (size < cap) chunks.push(c.subarray(0, cap - size)); size += c.length; if (size > cap) truncated = true; });
+    rq.on('error', (e) => end(u.protocol === 'https:' && !resHeaders[':status'] ? 'fallback' : err(e.message)));
+    rq.on('end', () => { if (!resHeaders[':status'] && u.protocol === 'https:') { client.destroy(); return end('fallback'); } const headers: [string, string][] = Object.entries(resHeaders).filter(([k]) => !k.startsWith(':')).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x] as [string, string]) : [[k, String(v)] as [string, string]])); client.close(); const total = Date.now() - t0; end({ status: Number(resHeaders[':status'] ?? 0), statusText: '', headers, body: Buffer.concat(chunks), truncated, timeMs: total, protocol: 'HTTP/2', remoteIp: client.socket?.remoteAddress, timings: { firstByteMs: tFirst, totalMs: total } }); });
+    if (cur.body) rq.write(cur.body); rq.end();
   });
 }
 
@@ -45,8 +64,8 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
         if (cur.followRedirects && loc && [301, 302, 303, 307, 308].includes(status)) {
           if (left <= 0) return resolve(fail(`stopped after ${cur.maxRedirects} redirects`));
           const next = new URL(loc, u).toString(); const cross = new URL(next).origin !== u.origin;
-          const toGet = status === 303 || ((status === 301 || status === 302) && cur.method === 'POST');
-          const hh = cur.headers.filter(([k]) => !(cross && /^(authorization|cookie)$/i.test(k)) && !(toGet && /^content-(type|length)$/i.test(k)));
+          const toGet = status === 303 || ((status === 301 || status === 302) && cur.method === 'POST' && !cur.keepMethod);
+          const hh = cur.headers.filter(([k]) => !(cross && !cur.keepAuth && /^(authorization|cookie)$/i.test(k)) && !(toGet && /^content-(type|length)$/i.test(k)));
           return resolve(hop({ ...cur, url: next, method: toGet ? 'GET' : cur.method, body: toGet ? undefined : cur.body, headers: hh }, left - 1).then((x) => ({ ...x, timeMs: Date.now() - t0 })));
         }
         const total = Date.now() - t0;
@@ -84,5 +103,8 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
     }
     start(base, secure ? https : http);
   });
+  if (req.http === '2' || req.http === '2c') {
+    return sendH2(req, signal, capBytes, t0).then((r) => (r === 'fallback' ? hop(req, req.maxRedirects).then((x) => ({ ...x, notice: 'server does not support HTTP/2; used HTTP/1.1' })) : r));
+  }
   return hop(req, req.maxRedirects);
 }

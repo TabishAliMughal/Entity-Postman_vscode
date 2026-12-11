@@ -100,10 +100,15 @@
       }
     } else if (tab === 'Auth') {
       const a = (req.auth = req.auth || { type: 'inherit' });
-      const m = el('select'); ['inherit', 'none', 'bearer', 'basic', 'apiKey', 'headerPair', 'oauth2', 'jwt', 'digest', 'awsSigV4', 'oauth1', 'hawk', 'wsse', 'ntlm', 'edgegrid', 'asap', 'netrc'].forEach((x) => { const o = el('option', { value: x, textContent: x }); if (x === a.type) o.selected = true; m.append(o); });
+      const m = el('select'); ['inherit', 'none', 'bearer', 'basic', 'apiKey', 'headerPair', 'oauth2', 'jwt', 'digest', 'awsSigV4', 'oauth1', 'hawk', 'wsse', 'ntlm', 'edgegrid', 'asap', 'netrc', 'kerberos'].forEach((x) => { const o = el('option', { value: x, textContent: x }); if (x === a.type) o.selected = true; m.append(o); });
       m.onchange = () => { req.auth = { type: m.value }; changed(); renderPane(); };
       p.append(m, el('div', { className: 'warn', textContent: 'Use {{variables}} (mark them secret in the environment); literal secrets are saved in the file.' }));
       const fields = { bearer: ['token'], basic: ['username', 'password'], apiKey: ['name', 'value', 'in'], headerPair: ['idHeader', 'secretHeader', 'id', 'secret'], oauth2: ['grant', 'tokenUrl', 'authUrl', 'redirectUri', 'clientId', 'clientSecret', 'scope', 'username', 'password', 'clientAuth'], jwt: ['alg', 'secret', 'payload'], digest: ['username', 'password'], awsSigV4: ['accessKey', 'secretKey', 'region', 'service', 'sessionToken'], oauth1: ['consumerKey', 'consumerSecret', 'token', 'tokenSecret', 'method'], hawk: ['id', 'key', 'algorithm'], wsse: ['username', 'password'], ntlm: ['username', 'password', 'domain', 'workstation'], edgegrid: ['clientToken', 'clientSecret', 'accessToken'], asap: ['issuer', 'audience', 'keyId', 'privateKey'] }[a.type] || [];
+      const at = (req.authTest = req.authTest || { mode: 'correct' });
+      const sel = (label, key, opts) => { const x = el('select'); x.setAttribute('aria-label', label); opts.forEach((o) => { const op = el('option', { value: o, textContent: o }); if ((at[key] || opts[0]) === o) op.selected = true; x.append(op); }); x.onchange = () => { at[key] = x.value; changed(); }; return el('div', { className: 'row' }, el('span', { textContent: label }), x); };
+      p.append(sel('Auth test mode', 'mode', ['correct', 'wrong', 'none', 'query', 'alternate']));
+      if (a.type === 'headerPair') p.append(sel('Id field', 'idMode', ['valid', 'wrong', 'missing', 'empty']), sel('Secret field', 'secretMode', ['valid', 'wrong', 'missing', 'empty']));
+      if (at.mode === 'alternate') { const i = el('input', { value: at.identity || '', placeholder: 'identity name from the environment' }); i.setAttribute('aria-label', 'Identity'); i.oninput = () => { at.identity = i.value; changed(); }; p.append(el('div', { className: 'row' }, i)); }
       fields.forEach((f) => { const i = el('input', { value: a[f] || '', placeholder: f }); i.setAttribute('aria-label', f); i.addEventListener('input', () => { a[f] = i.value; changed(); }); p.append(el('div', { className: 'row' }, i)); });
     } else if (tab === 'Scripts') {
       const sc = (req.scripts = req.scripts || { enabled: false, preRequest: '', postResponse: '' });
@@ -115,6 +120,7 @@
       const chk = (label, key, def) => { const i = el('input', { type: 'checkbox', checked: st[key] === undefined ? def : !!st[key] }); i.setAttribute('aria-label', label); i.onchange = () => { st[key] = i.checked; changed(); renderPane(); }; return el('label', {}, i, document.createTextNode(' ' + label)); };
       p.append(num('Timeout (s)', 'timeoutSeconds', 60), chk('Follow redirects', 'followRedirects', false), num('Max redirects', 'maxRedirects', 10), chk('Verify TLS certificate', 'verifyTls', true), chk('Send cookies', 'sendCookies', true), chk('Encode URL', 'encodeUrl', true));
       if (st.verifyTls === false) p.append(el('div', { className: 'warn', textContent: 'TLS verification is OFF for this request.' }));
+      const tr = el('select'); tr.setAttribute('aria-label', 'Transport'); ['built-in', 'curl'].forEach((o) => { const op = el('option', { value: o, textContent: o === 'curl' ? 'system curl (HTTP/3, Kerberos)' : 'built-in' }); if ((st.transport || 'built-in') === o) op.selected = true; tr.append(op); }); tr.onchange = () => { st.transport = tr.value; changed(); }; p.append(el('div', { className: 'row' }, el('span', { textContent: 'Transport' }), tr));
       const cert = el('input', { value: req.certificate || 'auto', placeholder: 'auto, none or a name from certs.json' }); cert.setAttribute('aria-label', 'Certificate'); cert.oninput = () => { req.certificate = cert.value; changed(); }; p.append(el('div', { className: 'row' }, el('span', { textContent: 'Certificate' }), cert));
       const ex = req.examples || []; p.append(el('div', { textContent: ex.length ? 'Examples: ' + ex.map((e) => e.name + ' (' + e.status + ')').join(', ') : 'No saved examples (use "Entity API: Save Response as Example").' }));
     } else if (tab === 'Docs') {
@@ -170,7 +176,7 @@
 
   addEventListener('message', (ev) => {
     const m = ev.data;
-    if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; if (![...$('method').options].some((o) => o.value === req.method)) $('method').append(el('option', { value: req.method, textContent: req.method })), ($('method').value = req.method); $('shell').value = m.shell; $('title').textContent = req.name; renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
+    if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; if (![...$('method').options].some((o) => o.value === req.method)) $('method').append(el('option', { value: req.method, textContent: req.method })), ($('method').value = req.method); $('shell').value = m.shell; $('title').textContent = req.name; if (m.last) $('saveState').textContent = 'last: ' + m.last.status + (m.last.reason ? ' - ' + m.last.reason : ''); renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
     else if (m.type === 'curl') { $('curlText').textContent = m.text; $('curlNote').textContent = m.note || ''; lastGenerated = m.generated; $('warn').textContent = m.missing.length ? 'Undefined variables: ' + m.missing.join(', ') : ''; if (tab === 'Headers') renderPane(); }
     else if (m.type === 'response') { lastResp = m.response; setSending(false); renderResp(); $('live').textContent = m.response.error ? 'Send failed' : 'Response ' + m.response.status; }
     else if (m.type === 'filterResult') { if (lastResp) lastResp.filterResult = m.text; if (window.__filterOut) window.__filterOut.textContent = m.text; }
