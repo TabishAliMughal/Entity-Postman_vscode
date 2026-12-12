@@ -1,5 +1,8 @@
 import type { Assertion, WireResponse } from './types';
 import { jsonPath } from './jsonpath';
+import Ajv from 'ajv';
+
+const ajv = new Ajv({ allErrors: true, strict: false });
 
 export interface AssertResult { assertion: Assertion; ok: boolean; reason: string; configError?: boolean }
 export interface AssertCtx { correlationSent?: string; correlationHeader?: string }
@@ -26,6 +29,10 @@ export function runAssertions(list: Assertion[], res: WireResponse, ctx: AssertC
           if (v === undefined) return { assertion: a, ok: false, reason: `header ${a.name} missing` };
           if (a.equals !== undefined) return { assertion: a, ok: v === a.equals, reason: v === a.equals ? 'ok' : `${a.name} expected "${a.equals}", got "${v}"` };
           const ok = new RegExp(a.matches ?? '').test(v); return { assertion: a, ok, reason: ok ? 'ok' : `${a.name} "${v}" does not match /${a.matches}/` };
+        }
+        case 'jsonSchema': {
+          const validate = ajv.compile(a.schema as object); const ok = validate(JSON.parse(text));
+          return { assertion: a, ok, reason: ok ? 'ok' : `schema: ${(validate.errors ?? []).slice(0, 5).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ')}` };
         }
         case 'timeUnder': return { assertion: a, ok: res.timeMs < a.ms, reason: res.timeMs < a.ms ? 'ok' : `took ${res.timeMs} ms, limit ${a.ms} ms` };
         case 'sizeUnder': return { assertion: a, ok: res.body.length < a.bytes, reason: res.body.length < a.bytes ? 'ok' : `size ${res.body.length} B, limit ${a.bytes} B` };

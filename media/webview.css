@@ -26,3 +26,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-family:var(--vscode-editor-fo
 .sr{position:absolute;left:-9999px}
 
 table{border-collapse:collapse}th,td{border:1px solid var(--vscode-panel-border);padding:2px 6px;text-align:left}th{cursor:pointer}
+
+#varpop{position:fixed;z-index:10;max-height:200px;overflow:auto;min-width:240px;background:var(--vscode-editorSuggestWidget-background,var(--vscode-input-background));border:1px solid var(--vscode-focusBorder)}
+#varpop .opt{padding:2px 6px;cursor:pointer;white-space:nowrap}
+#varpop .sel{background:var(--vscode-editorSuggestWidget-selectedBackground,var(--vscode-list-activeSelectionBackground));color:var(--vscode-list-activeSelectionForeground,inherit)}

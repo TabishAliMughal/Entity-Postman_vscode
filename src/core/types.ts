@@ -6,6 +6,7 @@ export type Assertion =
   | { type: 'bodyRegex'; pattern: string }
   | { type: 'jsonPath'; path: string; equals?: unknown; exists?: boolean }
   | { type: 'header'; name: string; equals?: string; matches?: string }
+  | { type: 'jsonSchema'; schema: unknown }
   | { type: 'timeUnder'; ms: number }
   | { type: 'sizeUnder'; bytes: number }
   | { type: 'correlationEcho'; expect: 'same' | 'replaced' | 'none' };

@@ -1,0 +1,16 @@
+#top{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}
+#flt{flex:1;min-width:120px}
+#list{flex:1;overflow:auto;padding:0 6px;font-family:var(--vscode-editor-font-family);font-size:12px}
+.ent{border-bottom:1px solid var(--vscode-panel-border);padding:3px 0;white-space:pre-wrap;word-break:break-word;cursor:pointer}
+.ent .m{opacity:.7}
+.ent.in .d{color:var(--vscode-testing-iconPassed)}
+.ent.out .d{color:var(--vscode-textLink-foreground)}
+.ent.error{color:var(--vscode-testing-iconFailed)}
+.ent.info{opacity:.75}
+.ent.clip .t{max-height:3.6em;overflow:hidden}
+#sendbar{display:flex;gap:6px;padding:6px}
+#sendbar input{flex:1}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:2px 6px;border-bottom:1px solid var(--vscode-panel-border)}
+td.PASS{color:var(--vscode-testing-iconPassed)}td.FAIL,td.ERR{color:var(--vscode-testing-iconFailed)}
+#sum{padding:0 6px 6px}

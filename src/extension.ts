@@ -17,9 +17,12 @@ import { ingest, cookieHeader, type Jar } from './core/cookies';
 import type { Token } from './core/auth';
 import type { Auth, WireRequest } from './core/types';
 import { registerFeatures } from './features';
+import { LogPanel } from './logPanel';
 import { detectCurl, sendViaCurl } from './core/syscurl';
 import { makeRef, referenced, type StoredResponse } from './core/chain';
 import { tableOf, parseDataFile } from './core/misc';
+import { dynamicNames } from './core/vars';
+import type { VarInfo } from './core/complete';
 import { jsonPath } from './core/jsonpath';
 
 const U = (p: string) => vscode.Uri.file(p);
@@ -62,6 +65,15 @@ export class Ctx {
   async envFor(root: string): Promise<{ env?: EnvFile }> {
     const envs = await this.store(root).loadEnvs(); const name = this.activeEnv.get(root) ?? this.ec.workspaceState.get<string>(`env:${root}`);
     return { env: envs.find((e) => e.env.name === name)?.env ?? envs[0]?.env };
+  }
+  // Names for `{{` completion and hover; secret values are never exposed, only masked (FR-032).
+  async varInfos(root: string, folders: FolderFile[] = []): Promise<VarInfo[]> {
+    const { env } = await this.envFor(root); const out: VarInfo[] = [];
+    for (const v of env?.variables ?? []) out.push({ name: v.name, scope: v.secret ? 'secret' : 'environment', preview: v.secret ? '********' : v.value.length > 60 ? v.value.slice(0, 57) + '...' : v.value });
+    for (const fo of folders) for (const v of fo.defaults?.variables ?? []) out.push({ name: v.name, scope: 'folder', preview: v.value.slice(0, 60) });
+    for (const [k, v] of Object.entries(this.runtime)) if (!out.some((x) => x.name === k)) out.push({ name: k, scope: 'runtime', preview: String(v).slice(0, 60) });
+    for (const n of dynamicNames()) out.push({ name: n, scope: 'dynamic', preview: 'generated per send' });
+    return out;
   }
   async scopes(root: string, env: EnvFile | undefined, folders: FolderFile[]): Promise<Scopes> {
     const e: Record<string, string> = {};
@@ -190,7 +202,7 @@ class Panel {
     const c = this.c;
     if (m.request) this.lastReq = m.request;
     switch (m.type) {
-      case 'ready': this.post({ type: 'init', request: this.req, layout: c.layout, shell: c.shell, last: c.ec.workspaceState.get(`last:${this.path}`) }); await this.refreshCurl(this.req); break;
+      case 'ready': this.post({ type: 'vars', vars: await c.varInfos(c.rootOf(this.path) ?? c.roots()[0] ?? '') }); this.post({ type: 'init', request: this.req, layout: c.layout, shell: c.shell, last: c.ec.workspaceState.get(`last:${this.path}`) }); await this.refreshCurl(this.req); break;
       case 'update': if (this.path.startsWith('scratch:')) await c.ec.workspaceState.update(`draft:${this.path}`, m.request); await this.refreshCurl(m.request!); break;
       case 'layout': c.layout = sanitize(m.layout); break;
       case 'shell': await vscode.workspace.getConfiguration('entityApi').update('curlShell', m.shell, vscode.ConfigurationTarget.Global); await this.refreshCurl(this.lastReq); break;
@@ -238,10 +250,11 @@ export async function addHistory(c: Ctx, entry: Record<string, unknown>) {
   const dir = c.ec.storageUri; if (!dir) return; const file = vscode.Uri.joinPath(dir, 'history.json');
   let list: unknown[] = []; try { list = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(file)).toString()); } catch { /* first entry */ }
   list.unshift(entry); list.length = Math.min(list.length, vscode.workspace.getConfiguration('entityApi').get('historyLimit', 500));
-  await vscode.workspace.fs.createDirectory(dir); await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(list)));
+  await vscode.workspace.fs.createDirectory(dir); await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(list))); historyChanged.fire();
 }
 
 export const tree = new vscode.EventEmitter<void>();
+export const historyChanged = new vscode.EventEmitter<void>();
 type Node = { root: string; item?: Item } | { root: string; header: true } | { root: string; favs: true };
 class TreeProv implements vscode.TreeDataProvider<Node>, vscode.TreeDragAndDropController<Node> {
   onDidChangeTreeData = tree.event; filter = ''; tag = '';
@@ -350,19 +363,21 @@ export async function activate(ec: vscode.ExtensionContext) {
       const df = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { Data: ['csv', 'json'] }, title: 'Data file (cancel to skip)' });
       if (df) { const outside = !norm(df[0].fsPath).toLowerCase().startsWith(root.toLowerCase()); if (outside && !vscode.workspace.isTrusted) return void vscode.window.showWarningMessage('Data files outside the workspace are blocked in untrusted workspaces.'); data = parseDataFile(Buffer.from(await vscode.workspace.fs.readFile(df[0])).toString('utf8')); } else data = Array.from({ length: iterations }, () => ({}));
     }
+    const ac = new AbortController(); let stopped = false; const live = new LogPanel(ec.extensionUri, { title: `Run: ${root.split('/').pop()}`, mode: 'run', onStop: () => { stopped = true; ac.abort(); live.status('stopping...'); } });
+    const push = (r: RunRow, iter: number) => live.row({ iter: iter + 1, name: r.name, status: r.status, reason: r.reason, httpStatus: r.httpStatus, ms: r.ms });
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Running requests', cancellable: true }, async (prog, tok) => {
-      const ac = new AbortController(); tok.onCancellationRequested(() => ac.abort());
+      tok.onCancellationRequested(() => { stopped = true; ac.abort(); });
       outer: for (const [iter, row] of data.entries()) for (const f of flat) {
-        if (tok.isCancellationRequested) break outer; prog.report({ message: `${f.data.name}${data.length > 1 ? ` (#${iter + 1})` : ''}` });
+        if (stopped || tok.isCancellationRequested) break outer; prog.report({ message: `${f.data.name}${data.length > 1 ? ` (#${iter + 1})` : ''}` });
         const saved = { ...c.runtime }; Object.assign(c.runtime, row);
         const out = (await prepare(c, f.path, f.data)).out; const nm = data.length > 1 ? `${f.data.name} #${iter + 1}` : f.data.name;
-        if (out.skip) { rows.push({ id: f.data.id, name: nm, status: 'SKIP', reason: out.skip }); Object.keys(row).forEach((k) => (k in saved ? (c.runtime[k] = saved[k]) : delete c.runtime[k])); continue; }
-        const r = await execute(c, f.path, f.data, ac.signal, row); logWire(c, r.wire, r.res); r.row.name = nm; rows.push(r.row);
+        if (out.skip) { rows.push({ id: f.data.id, name: nm, status: 'SKIP', reason: out.skip }); push(rows[rows.length - 1], iter); Object.keys(row).forEach((k) => (k in saved ? (c.runtime[k] = saved[k]) : delete c.runtime[k])); continue; }
+        const r = await execute(c, f.path, f.data, ac.signal, row); logWire(c, r.wire, r.res); r.row.name = nm; rows.push(r.row); push(r.row, iter);
         Object.keys(row).forEach((k) => (k in saved ? (c.runtime[k] = saved[k]) : delete c.runtime[k]));
         if (stopOnFail && r.row.status !== 'PASS') break outer; if (delay) await new Promise((ok) => setTimeout(ok, delay));
       }
     });
-    const s = summarize(rows); c.out.appendLine(s.text); rows.forEach((r) => c.out.appendLine(`${r.status}  ${r.name}  ${r.reason}`)); c.out.show(true);
+    const s = summarize(rows); live.status(`${stopped ? 'stopped: ' : 'done: '}${s.text}`); c.out.appendLine(s.text); rows.forEach((r) => c.out.appendLine(`${r.status}  ${r.name}  ${r.reason}`)); c.out.show(true);
     const a = await vscode.window.showInformationMessage(s.text, 'Save report'); if (!a) return;
     const fmt = await vscode.window.showQuickPick(['JUnit XML', 'JSON', 'HTML']); if (!fmt) return; const f = await vscode.window.showSaveDialog({ defaultUri: U(`${root}/report.${fmt === 'JUnit XML' ? 'xml' : fmt === 'JSON' ? 'json' : 'html'}`) }); if (!f) return;
     const esc = (x: string) => x.replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[ch]!);
@@ -405,4 +420,4 @@ export async function activate(ec: vscode.ExtensionContext) {
 }
 export function deactivate() { cleanupThrowaway(); }
 let throwDir: vscode.Uri | undefined;
-function cleanupThrowaway() { if (!throwDir) return; for (const f of ['throwaway.crt.pem', 'throwaway.key.pem']) { try { require('node:fs').rmSync(vscode.Uri.joinPath(throwDir, f).fsPath, { force: true }); } catch { /* already gone */ } } }
+function cleanupThrowaway() { if (!throwDir) return; for (const f of ['throwaway.crt.pem', 'throwaway.key.pem', 'throwaway.pfx']) { try { require('node:fs').rmSync(vscode.Uri.joinPath(throwDir, f).fsPath, { force: true }); } catch { /* already gone */ } } }

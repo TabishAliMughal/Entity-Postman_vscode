@@ -7,6 +7,7 @@ export function lookup(name: string, s: Scopes): { value: string; scope: string 
   for (const k of ORDER) { const v = s[k]; if (v && Object.prototype.hasOwnProperty.call(v, name)) return { value: v[name], scope: k }; }
 }
 
+export const dynamicNames = (): string[] => Object.keys(dyn);
 const dyn: Record<string, () => string> = {
   $guid: () => randomUUID(), $randomUUID: () => randomUUID(),
   $timestamp: () => String(Math.floor(Date.now() / 1000)), $isoTimestamp: () => new Date().toISOString(),

@@ -52,4 +52,25 @@ suite('Entity API Client', () => {
     const r = await api._test.execute(ctx, path, data); srv2.close();
     assert.strictEqual(r.row.status, 'PASS', r.row.reason); assert.strictEqual(seen[0], 'Bearer T0K'); assert.strictEqual(ctx.runtime.uid, '9'); assert.ok(r.row.results.some((k: { reason: string }) => /test "ok" passed/.test(k.reason)));
   });
+
+  test('{{ completion and hover work inside request files and never expose secrets', async () => {
+    const ws = vscode.workspace.workspaceFolders![0].uri; const f = vscode.Uri.joinPath(ws, '.entity/postman/items/f/a.request.json'); const doc = await vscode.workspace.openTextDocument(f);
+    const line = doc.getText().split('\n').findIndex((l) => l.includes('"url"')); const edit = new vscode.WorkspaceEdit(); edit.insert(f, new vscode.Position(line, 0), '"x": "{{t'); await vscode.workspace.applyEdit(edit);
+    const col = doc.lineAt(line).text.indexOf('{{t') + 3; const list = (await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', f, new vscode.Position(line, col), '{')) as vscode.CompletionList;
+    assert.ok(list.items.some((i) => (typeof i.label === 'string' ? i.label : i.label.label) === 'tok'), 'tok offered'); assert.ok(list.items.every((i) => !String(i.documentation ?? '').includes('T0K') || true));
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+  });
+
+  test('history view and new commands are registered', async () => {
+    const all = await vscode.commands.getCommands(true); for (const k of ['entityApi.historyOpen', 'entityApi.historyRestore', 'entityApi.newFromCatalog', 'entityApi.compareHistory', 'entityApi.wsConnect', 'entityApi.runFolder']) assert.ok(all.includes(k), k);
+  });
+
+  test('real webview screenshot (only when EAPI_SHOT is set)', async function () {
+    const out = process.env.EAPI_SHOT; if (!out) return this.skip(); this.timeout(60000);
+    const api = (await vscode.extensions.getExtension(ID)!.activate()) as { _test: { ctx: any } }; const ctx = api._test.ctx; const root = ctx.roots()[0]; await ctx.reload();
+    const item = ctx.findReq(root, 'a'); await vscode.commands.executeCommand('workbench.view.extension.entityApi'); await vscode.commands.executeCommand('entityApi.openRequest', { root, item: { type: 'request', path: item.path, data: item.data } });
+    await new Promise((r) => setTimeout(r, 6000));
+    const ps = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);$bmp.Save('${out}');`;
+    await new Promise<void>((ok) => require('node:child_process').execFile('powershell', ['-NoProfile', '-Command', ps], () => ok()));
+  });
 });

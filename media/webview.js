@@ -174,8 +174,24 @@
     else c.append(el('pre', { textContent: (r.checks || []).map((k) => (k.ok ? 'PASS ' : 'FAIL ') + k.reason).join('\n') || 'No assertions.' }));
   }
 
+  // `{{` completion and hover for every text field (FR-032); secrets only ever arrive masked from the host.
+  let varList = []; let pop; let popItems = []; let popIdx = 0; let popTarget; let popFrom = 0;
+  const closePop = () => { if (pop) { pop.remove(); pop = undefined; } };
+  const openBrace = (t, pos) => { const b = t.slice(0, pos); const i = b.lastIndexOf('{{'); if (i < 0 || b.indexOf('}}', i) >= 0) return undefined; const pre = b.slice(i + 2); return /^[\w.$-]*$/.test(pre) ? { from: i + 2, prefix: pre } : undefined; };
+  const paintPop = () => { pop.textContent = ''; popItems.forEach((v, i) => { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.setAttribute('aria-selected', String(i === popIdx)); o.className = 'opt' + (i === popIdx ? ' sel' : ''); o.textContent = v.name + '  (' + v.scope + ')  ' + v.preview; o.onmousedown = (e) => { e.preventDefault(); popIdx = i; pick(); }; pop.append(o); }); };
+  const pick = () => { const v = popItems[popIdx]; const t = popTarget; if (!v || !t) return closePop(); const pos = t.selectionStart; const after = t.value.slice(pos); t.value = t.value.slice(0, popFrom) + v.name + (after.startsWith('}}') ? '' : '}}') + after; const np = popFrom + v.name.length + 2; t.setSelectionRange(np, np); closePop(); t.dispatchEvent(new Event('input', { bubbles: true })); };
+  document.addEventListener('input', (e) => {
+    const t = e.target; if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) || t.type === 'checkbox') return closePop();
+    const o = openBrace(t.value, t.selectionStart); if (!o) return closePop(); const q = o.prefix.toLowerCase(); popItems = varList.filter((v) => v.name.toLowerCase().includes(q)).slice(0, 20); if (!popItems.length) return closePop();
+    popTarget = t; popFrom = o.from; popIdx = 0; if (!pop) { pop = document.createElement('div'); pop.id = 'varpop'; pop.setAttribute('role', 'listbox'); pop.setAttribute('aria-label', 'Variables'); document.body.append(pop); }
+    const r = t.getBoundingClientRect(); pop.style.left = Math.max(0, r.left) + 'px'; pop.style.top = r.bottom + 'px'; paintPop(); $('live').textContent = popItems.length + ' variables available';
+  });
+  document.addEventListener('keydown', (e) => { if (!pop) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { popIdx = (popIdx + (e.key === 'ArrowDown' ? 1 : popItems.length - 1)) % popItems.length; paintPop(); e.preventDefault(); } else if (e.key === 'Enter' || e.key === 'Tab') { pick(); e.preventDefault(); } else if (e.key === 'Escape') { closePop(); e.preventDefault(); } }, true);
+  document.addEventListener('focusout', () => setTimeout(closePop, 100));
+  document.addEventListener('mouseover', (e) => { const t = e.target; if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return; const names = [...t.value.matchAll(/\{\{\s*([^{}\s]+)[^{}]*\}\}/g)].map((m) => m[1]); if (!names.length) return; t.title = names.map((n) => { const v = varList.find((x) => x.name === n); return v ? n + ' = ' + v.preview + ' (' + v.scope + ')' : n + ' is not defined'; }).join('\n'); });
   addEventListener('message', (ev) => {
     const m = ev.data;
+    if (m.type === 'vars') { varList = m.vars; return; }
     if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; if (![...$('method').options].some((o) => o.value === req.method)) $('method').append(el('option', { value: req.method, textContent: req.method })), ($('method').value = req.method); $('shell').value = m.shell; $('title').textContent = req.name; if (m.last) $('saveState').textContent = 'last: ' + m.last.status + (m.last.reason ? ' - ' + m.last.reason : ''); renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
     else if (m.type === 'curl') { $('curlText').textContent = m.text; $('curlNote').textContent = m.note || ''; lastGenerated = m.generated; $('warn').textContent = m.missing.length ? 'Undefined variables: ' + m.missing.join(', ') : ''; if (tab === 'Headers') renderPane(); }
     else if (m.type === 'response') { lastResp = m.response; setSending(false); renderResp(); $('live').textContent = m.response.error ? 'Send failed' : 'Response ' + m.response.status; }

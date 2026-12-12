@@ -95,3 +95,34 @@ describe('HTTP/2 and redirect options (FR-068, 069)', () => {
 function http2Server(fn: (q: import('node:http').IncomingMessage, r: import('node:http').ServerResponse) => string | undefined) {
   const s = http.createServer((q, r) => { const out = fn(q, r); if (out !== undefined) r.end(out); else r.end(); }); return { start: () => new Promise<number>((ok) => s.listen(0, '127.0.0.1', () => ok((s.address() as { port: number }).port))), stop: () => { s.closeAllConnections(); s.close(); } };
 }
+
+import { checkParam, requestFromRoute } from '../../src/core/catalog';
+import { complete, varAt, openBrace } from '../../src/core/complete';
+import { runAssertions } from '../../src/core/assert';
+import { pfxOf } from '../../src/core/certgen';
+import * as tlsm from 'node:tls';
+describe('catalog form, completion, schema assertion, PFX (FR-026, 032, 126, 051)', () => {
+  it('typed parameter checks', () => {
+    expect(checkParam({ name: 'id', in: 'path', type: 'integer', required: true }, 'x')).toMatch(/integer/); expect(checkParam({ name: 'id', in: 'path', type: 'integer', required: true }, '')).toMatch(/required/); expect(checkParam({ name: 'id', in: 'path', type: 'integer', required: true }, '-4')).toBeUndefined();
+    expect(checkParam({ name: 's', in: 'query', type: 'string', required: false, enum: ['a', 'b'] }, 'c')).toMatch(/one of a, b/); expect(checkParam({ name: 'b', in: 'query', type: 'boolean', required: false }, 'yes')).toMatch(/true or false/); expect(checkParam({ name: 'n', in: 'query', type: 'number', required: false }, '1.5')).toBeUndefined();
+  });
+  it('builds a request from a route', () => {
+    const r = requestFromRoute({ method: 'GET', path: '/u/{id}', name: 'Get', params: [{ name: 'id', in: 'path', type: 'integer', required: true }, { name: 'q', in: 'query', type: 'string', required: false }, { name: 'X-T', in: 'header', type: 'string', required: false }] }, { id: '5', q: 'a b', 'X-T': 't' });
+    expect(r.url).toBe('{{base_url}}/u/5'); expect(r.params).toEqual([{ name: 'q', value: 'a b', enabled: true }]); expect(r.headers).toEqual([{ name: 'X-T', value: 't', enabled: true }]);
+  });
+  it('completion replaces the partial name; hover finds the variable', () => {
+    const vars = [{ name: 'base_url', scope: 'env', preview: 'http://x' }, { name: 'token', scope: 'secret', preview: '****' }];
+    expect(complete('GET {{ba', 8, vars)).toEqual({ from: 6, items: [vars[0]] }); expect(complete('GET {{ba}} x', 12, vars)).toBeUndefined(); expect(complete('a {{', 4, vars)?.items).toHaveLength(2); expect(openBrace('{{a b', 5)).toBeUndefined();
+    expect(varAt('x {{ token }} y', 6)).toBe('token'); expect(varAt('x {{token}} y', 0)).toBeUndefined();
+  });
+  it('JSON Schema assertion passes, fails with a readable reason, and reports a bad schema as a config error', () => {
+    const res = (b: string) => ({ status: 200, statusText: '', headers: [], body: Buffer.from(b), truncated: false, timeMs: 1 });
+    const a = { type: 'jsonSchema' as const, schema: { type: 'object', required: ['id'], properties: { id: { type: 'integer' } } } };
+    expect(runAssertions([a], res('{"id":3}'))[0].ok).toBe(true); const bad = runAssertions([a], res('{"id":"x"}'))[0]; expect(bad.ok).toBe(false); expect(bad.reason).toMatch(/\/id must be integer/);
+    expect(runAssertions([{ type: 'jsonSchema', schema: { type: 'nonsense' } }], res('{}'))[0].configError).toBe(true);
+  });
+  it('the throwaway PFX loads in TLS and serves a connection', async () => {
+    const c = throwawayCert('localhost'); expect(c.pfx.length).toBeGreaterThan(500); const srv = https2.createServer({ pfx: c.pfx }, (_q, r) => r.end('pfx-ok')); await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    const r = await sendWire({ method: 'GET', url: `https://localhost:${(srv.address() as { port: number }).port}/`, headers: [], timeoutMs: 5000, followRedirects: false, maxRedirects: 1, verifyTls: true, tls: { ca: c.certPem } }); srv.close(); expect(r.body.toString()).toBe('pfx-ok'); void tlsm; void pfxOf;
+  });
+});

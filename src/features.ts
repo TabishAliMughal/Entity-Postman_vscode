@@ -4,7 +4,7 @@ import * as https from 'node:https';
 import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import type { Ctx } from './extension';
-import { prepare, execute, fsys, norm, tree } from './extension';
+import { prepare, execute, fsys, norm, tree, historyChanged } from './extension';
 import { flattenRequests, type Item } from './core/store';
 import { generate, TARGETS, shellScript, type Target } from './core/codegen';
 import { toCurl, maskHeader } from './core/curl';
@@ -17,6 +17,9 @@ import { throwawayCert } from './core/certgen';
 import { removeCookie } from './core/cookies';
 import { send } from './core/send';
 import { detectCurl } from './core/syscurl';
+import { LogPanel, type LogEntry } from './logPanel';
+import { checkParam, requestFromRoute, type CatalogRoute } from './core/catalog';
+import { complete, varAt, type VarInfo } from './core/complete';
 import { connectWs, type WsHandle } from './protocols/ws';
 import type { FolderFile, RequestFile } from './core/types';
 import { SCHEMA_VERSION } from './core/types';
@@ -30,6 +33,9 @@ type Hist = { at: number; env?: string; request: RequestFile; status: number; ms
 
 export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) => unknown) => void, h: H) {
   let mock: Mock | undefined; let hook: Webhook | undefined; let ws: WsHandle | undefined;
+  const mkLog = (title: string, o: { onSend?: (t: string) => void; sendHint?: string } = {}) => new LogPanel(c.ec.extensionUri, { title, mode: 'log', ...o });
+  const lineEntry = (l: string): LogEntry => (l.startsWith('<- ') ? { dir: 'in', text: l.slice(3) } : l.startsWith('-> ') ? { dir: 'out', text: l.slice(3) } : /^(ERR|error)/i.test(l) ? { dir: 'error', text: l } : { dir: 'info', text: l });
+  let wsLog: LogPanel | undefined;
   const wsOut = vscode.window.createOutputChannel('Entity API: WebSocket'); const protoOut = vscode.window.createOutputChannel('Entity API: Protocols');
   c.ec.subscriptions.push(wsOut, protoOut, { dispose: () => { void mock?.stop(); void hook?.stop(); ws?.close(); } });
   const reqOf = async (n?: Node): Promise<{ path: string; data: RequestFile } | undefined> => {
@@ -115,10 +121,11 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
   });
   reg('entityApi.throwawayCert', async () => {
     const root = await h.pickRoot(); if (!root) return; const t = throwawayCert(); const dir = c.ec.storageUri ?? c.ec.globalStorageUri; await vscode.workspace.fs.createDirectory(dir);
-    const cert = vscode.Uri.joinPath(dir, 'throwaway.crt.pem'); const key = vscode.Uri.joinPath(dir, 'throwaway.key.pem');
-    await vscode.workspace.fs.writeFile(cert, Buffer.from(t.certPem)); await vscode.workspace.fs.writeFile(key, Buffer.from(t.keyPem));
+    const asPfx = (await vscode.window.showQuickPick(['PEM certificate and key', 'PFX (.pfx, no passphrase)'], { placeHolder: 'Format' })) === 'PFX (.pfx, no passphrase)';
+    const cert = vscode.Uri.joinPath(dir, 'throwaway.crt.pem'); const key = vscode.Uri.joinPath(dir, 'throwaway.key.pem'); const pfx = vscode.Uri.joinPath(dir, 'throwaway.pfx');
+    if (asPfx) await vscode.workspace.fs.writeFile(pfx, t.pfx); else { await vscode.workspace.fs.writeFile(cert, Buffer.from(t.certPem)); await vscode.workspace.fs.writeFile(key, Buffer.from(t.keyPem)); }
     const f = `${c.store(root).base}/certs.json`; const list = (JSON.parse((await fsys.read(f)) ?? '[]') as { name: string }[]).filter((x) => x.name !== 'throwaway');
-    await c.store(root).ensure(); await fsys.write(f, JSON.stringify([...list, { name: 'throwaway', cert: norm(cert.fsPath), key: norm(key.fsPath) }], null, 2));
+    await c.store(root).ensure(); await fsys.write(f, JSON.stringify([...list, asPfx ? { name: 'throwaway', pfx: norm(pfx.fsPath) } : { name: 'throwaway', cert: norm(cert.fsPath), key: norm(key.fsPath) }], null, 2));
     void vscode.window.showInformationMessage('Throwaway certificate (valid 30 days) ready as certificate "throwaway". The files are deleted when VS Code closes or starts next.');
   });
   reg('entityApi.setCertSecret', async () => {
@@ -130,17 +137,51 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
     const pick = await vscode.window.showQuickPick([{ label: '$(trash) Clear all', k: undefined }, ...jar.map((k) => ({ label: k.name, description: `${k.domain}${k.path}`, detail: k.value.replace(/./g, (ch, i) => (i < 4 ? ch : '*')), k }))], { placeHolder: 'Select a cookie to delete' });
     if (pick) await c.setJar(root, env?.name, pick.k ? removeCookie(jar, pick.k.name, pick.k.domain) : []);
   });
-  reg('entityApi.history', async () => {
-    const hist = await readHistory(); const pick = await vscode.window.showQuickPick(hist.map((x, i) => ({ label: `${x.request?.method} ${x.request?.name}`, description: `${x.status || 'ERR'} ${x.ms} ms`, detail: new Date(x.at).toLocaleString(), i })), { placeHolder: 'History (select to restore as a request)', matchOnDetail: true }); if (!pick) return;
-    const e = hist[pick.i]; const root = await h.pickRoot(); if (!root) return; const r = await c.store(root).newRequest(undefined, `${e.request.name} (history)`, { ...e.request, id: undefined, order: undefined } as Partial<RequestFile>); await h.refresh(); await h.open(r.path, r.data);
+  const histView = vscode.window.createTreeView<number>('entityApi.history', {
+    canSelectMany: true, treeDataProvider: {
+      onDidChangeTreeData: historyChanged.event,
+      getChildren: async (n) => (n === undefined ? (await readHistory()).map((_, i) => i) : []),
+      getTreeItem: async (i) => { const x = (await readHistory())[i]; const t = new vscode.TreeItem(`${x.request?.method} ${x.request?.name}`); t.description = `${x.status || 'ERR'}  ${x.ms} ms  ${new Date(x.at).toLocaleString()}`; t.tooltip = `${x.request?.url}${x.env ? `\nenvironment ${x.env}` : ''}`; t.contextValue = 'hist'; t.iconPath = new vscode.ThemeIcon(x.status >= 200 && x.status < 400 ? 'pass' : 'error'); t.command = { command: 'entityApi.historyOpen', title: 'Open response', arguments: [i] }; return t; },
+    },
+  }); c.ec.subscriptions.push(histView);
+  const fmtHist = (x: Hist) => `${x.status}\n${(x.response?.headers ?? []).map((k) => k.join(': ')).join('\n')}\n\n${x.response?.body ?? ''}`;
+  reg('entityApi.historyOpen', async (i: number) => { const x = (await readHistory())[i]; if (x) await show(fmtHist(x), 'plaintext'); });
+  reg('entityApi.historyRestore', async (i?: number) => {
+    const hist = await readHistory(); const e = hist[i ?? (await vscode.window.showQuickPick(hist.map((x, k) => ({ label: `${x.request?.method} ${x.request?.name}`, description: `${x.status || 'ERR'} ${x.ms} ms`, k })), { placeHolder: 'Restore as a request' }))?.k ?? -1]; if (!e) return;
+    const root = await h.pickRoot(); if (!root) return; const r = await c.store(root).newRequest(undefined, `${e.request.name} (history)`, { ...e.request, id: undefined, order: undefined } as Partial<RequestFile>); await h.refresh(); await h.open(r.path, r.data);
   });
-  reg('entityApi.clearHistory', async () => { if (c.ec.storageUri) await vscode.workspace.fs.delete(vscode.Uri.joinPath(c.ec.storageUri, 'history.json')).then(undefined, () => undefined); });
-  reg('entityApi.compareHistory', async () => {
-    const hist = (await readHistory()).filter((x) => x.response); const items = hist.map((x, i) => ({ label: `${x.request.name} ${x.status}`, description: new Date(x.at).toLocaleString(), i }));
-    const a = await vscode.window.showQuickPick(items, { placeHolder: 'First response' }); const b = a && (await vscode.window.showQuickPick(items, { placeHolder: 'Second response' })); if (!a || !b) return;
-    const fmt = (x: Hist) => `${x.status}\n${x.response!.headers.map((k) => k.join(': ')).join('\n')}\n\n${x.response!.body}`;
-    if (fmt(hist[a.i]) === fmt(hist[b.i])) return void vscode.window.showInformationMessage('No differences.');
-    const d1 = await vscode.workspace.openTextDocument({ content: fmt(hist[a.i]) }); const d2 = await vscode.workspace.openTextDocument({ content: fmt(hist[b.i]) }); await vscode.commands.executeCommand('vscode.diff', d1.uri, d2.uri, 'Response comparison');
+  reg('entityApi.history', async () => { await vscode.commands.executeCommand('entityApi.history.focus'); });
+  reg('entityApi.clearHistory', async () => { if (c.ec.storageUri) await vscode.workspace.fs.delete(vscode.Uri.joinPath(c.ec.storageUri, 'history.json')).then(undefined, () => undefined); historyChanged.fire(); });
+  reg('entityApi.compareHistory', async (_first?: number, sel?: number[]) => {
+    const hist = await readHistory(); let two = sel && sel.length === 2 ? sel : histView.selection.length === 2 ? [...histView.selection] : undefined;
+    if (!two) { const items = hist.map((x, i) => ({ label: `${x.request?.name} ${x.status}`, description: new Date(x.at).toLocaleString(), i })); const a = await vscode.window.showQuickPick(items, { placeHolder: 'First response (or select two in the History view)' }); const b = a && (await vscode.window.showQuickPick(items, { placeHolder: 'Second response' })); if (!a || !b) return; two = [a.i, b.i]; }
+    if (fmtHist(hist[two[0]]) === fmtHist(hist[two[1]])) return void vscode.window.showInformationMessage('No differences.');
+    const d1 = await vscode.workspace.openTextDocument({ content: fmtHist(hist[two[0]]) }); const d2 = await vscode.workspace.openTextDocument({ content: fmtHist(hist[two[1]]) }); await vscode.commands.executeCommand('vscode.diff', d1.uri, d2.uri, 'Response comparison');
+  });
+  const jsonSel: vscode.DocumentSelector = [{ language: 'json', pattern: '**/.entity/postman/**' }, { language: 'jsonc', pattern: '**/.entity/postman/**' }, { pattern: '**/*.http' }];
+  const rootFor = (d: vscode.TextDocument) => c.rootOf(norm(d.uri.fsPath)) ?? c.roots()[0];
+  c.ec.subscriptions.push(
+    vscode.languages.registerCompletionItemProvider(jsonSel, { async provideCompletionItems(d, pos) {
+      const line = d.lineAt(pos.line).text; const r = complete(line, pos.character, await c.varInfos(rootFor(d))); if (!r) return undefined;
+      const range = new vscode.Range(pos.line, r.from, pos.line, pos.character); return r.items.map((v) => { const it = new vscode.CompletionItem(v.name, vscode.CompletionItemKind.Variable); it.detail = v.scope; it.documentation = v.preview; it.range = range; it.insertText = `${v.name}}}`; return it; });
+    } }, '{'),
+    vscode.languages.registerHoverProvider(jsonSel, { async provideHover(d, pos) {
+      const n = varAt(d.lineAt(pos.line).text, pos.character); if (!n) return undefined; const v = (await c.varInfos(rootFor(d))).find((x) => x.name === n);
+      return new vscode.Hover(v ? new vscode.MarkdownString(`**${v.name}** (${v.scope})\n\n\`${v.preview.replace(/`/g, "'")}\``) : new vscode.MarkdownString(`**${n}** is not defined in the active environment`));
+    } }),
+  );
+  reg('entityApi.newFromCatalog', async () => {
+    const root = await h.pickRoot(); if (!root) return; const dir = `${c.store(root).base}/catalogs`; const files = (await fsys.list(dir).catch(() => [])).filter((e) => e.name.endsWith('.catalog.json'));
+    if (!files.length) return void vscode.window.showInformationMessage('No catalog yet. Import an OpenAPI or Swagger file first.');
+    const routes: { label: string; description: string; r: CatalogRoute }[] = []; for (const f of files) { const cat = JSON.parse((await fsys.read(`${dir}/${f.name}`)) ?? '{}') as { routes?: CatalogRoute[] }; for (const r of cat.routes ?? []) routes.push({ label: `${r.method} ${r.path}`, description: r.name, r }); }
+    const pick = await vscode.window.showQuickPick(routes, { placeHolder: 'Operation', matchOnDescription: true }); if (!pick) return; const values: Record<string, string> = {};
+    const optional = pick.r.params.filter((p) => !p.required); const chosen = optional.length ? await vscode.window.showQuickPick(optional.map((p) => ({ label: p.name, description: `${p.in}, ${p.type}`, picked: false, p })), { canPickMany: true, placeHolder: 'Optional parameters to include' }) : [];
+    if (!chosen) return;
+    for (const p of [...pick.r.params.filter((x) => x.required), ...chosen.map((x) => x.p)]) {
+      const v = p.enum?.length ? await vscode.window.showQuickPick(p.enum.map(String), { placeHolder: `${p.name} (${p.in})` }) : await vscode.window.showInputBox({ prompt: `${p.name} (${p.in}, ${p.type}${p.required ? ', required' : ''})`, value: p.example === undefined ? '' : String(p.example), validateInput: (x) => checkParam(p, x) });
+      if (v === undefined) return; values[p.name] = v;
+    }
+    const r = await c.store(root).newRequest(undefined, pick.r.name, requestFromRoute(pick.r, values)); await h.refresh(); await h.open(r.path, r.data);
   });
   reg('entityApi.saveExample', async () => {
     const p = [...c.panels.values()].find((x) => x.lastRes); if (!p?.lastRes) return void vscode.window.showInformationMessage('Send the request first.');
@@ -187,21 +228,27 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
     } catch (e) { void vscode.window.showErrorMessage((e as Error).message); }
   });
   reg('entityApi.wsConnect', async (n?: Node) => {
-    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); wsOut.show(true);
-    try { ws = await connectWs(p.out.wire.url.replace(/^http/, 'ws'), { headers: Object.fromEntries(p.out.wire.headers.filter(([k]) => !/^(content-|host|x-request-id)/i.test(k))), rejectUnauthorized: p.out.wire.verifyTls }, (m) => wsOut.appendLine(`${new Date(m.at).toISOString()} ${m.dir === 'in' ? '<-' : m.dir === 'out' ? '->' : '--'} ${m.binary ? '[binary] ' : ''}${m.data}`)); }
-    catch (e) { void vscode.window.showErrorMessage(`WebSocket: ${(e as Error).message}`); }
+    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); ws?.close(); wsLog?.dispose();
+    const lg = mkLog(`WebSocket: ${r.data.name}`, { sendHint: 'Message (prefix hex: for binary), Enter to send', onSend: (t) => { if (!ws) return lg.add({ dir: 'error', text: 'not connected' }); if (t.startsWith('hex:')) ws.send(Buffer.from(t.slice(4), 'hex'), true); else ws.send(t); } }); wsLog = lg;
+    try { ws = await connectWs(p.out.wire.url.replace(/^http/, 'ws'), { headers: Object.fromEntries(p.out.wire.headers.filter(([k]) => !/^(content-|host|x-request-id)/i.test(k))), rejectUnauthorized: p.out.wire.verifyTls }, (m) => lg.add({ dir: m.dir === 'in' ? 'in' : m.dir === 'out' ? 'out' : 'info', text: `${m.binary ? '[binary] ' : ''}${m.data}`, at: m.at })); lg.add({ dir: 'info', text: 'connected' }); lg.onClose = () => { ws?.close(1000); ws = undefined; }; }
+    catch (e) { lg.add({ dir: 'error', text: `WebSocket: ${(e as Error).message}` }); }
   });
-  reg('entityApi.wsSend', async () => { if (!ws) return void vscode.window.showWarningMessage('Connect first.'); const t = await vscode.window.showInputBox({ prompt: 'Message (prefix hex: for binary)' }); if (t === undefined) return; if (t.startsWith('hex:')) ws.send(Buffer.from(t.slice(4), 'hex'), true); else ws.send(t); });
-  reg('entityApi.wsClose', async () => { ws?.close(1000); ws = undefined; });
+  reg('entityApi.wsSend', async () => { if (!ws || !wsLog) return void vscode.window.showWarningMessage('Connect first.'); wsLog.reveal(); });
+  reg('entityApi.wsClose', async () => { ws?.close(1000); ws = undefined; wsLog?.add({ dir: 'info', text: 'closed by you' }); });
   reg('entityApi.sse', async (n?: Node) => {
-    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); const u = new URL(p.out.wire.url); wsOut.show(true); const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.request(u, { method: p.out.wire.method, headers: Object.fromEntries([...p.out.wire.headers, ['Accept', 'text/event-stream']]) }, (res) => { wsOut.appendLine(`-- ${res.statusCode}`); res.setEncoding('utf8'); res.on('data', (d: string) => wsOut.append(d)); res.on('end', () => wsOut.appendLine('-- stream ended')); });
-    req.on('error', (e) => wsOut.appendLine(`ERR ${e.message}`)); req.end(); const t = setTimeout(() => req.destroy(), 10 * 60 * 1000); c.ec.subscriptions.push({ dispose: () => { clearTimeout(t); req.destroy(); } });
+    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); const u = new URL(p.out.wire.url); const lg = mkLog(`SSE: ${r.data.name}`); const lib = u.protocol === 'https:' ? https : http;
+    const req = lib.request(u, { method: p.out.wire.method, headers: Object.fromEntries([...p.out.wire.headers, ['Accept', 'text/event-stream']]) }, (res) => {
+      lg.add({ dir: 'info', text: `HTTP ${res.statusCode}` }); res.setEncoding('utf8'); let buf = '';
+      res.on('data', (d: string) => { buf += d; let i: number; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { const block = buf.slice(0, i); buf = buf.slice(i).replace(/^\r?\n\r?\n/, ''); lg.add(sseEntry(block)); } });
+      res.on('end', () => lg.add({ dir: 'info', text: 'stream ended' }));
+    });
+    req.on('error', (e) => lg.add({ dir: 'error', text: e.message })); req.end(); lg.onClose = () => req.destroy(); const t = setTimeout(() => req.destroy(), 10 * 60 * 1000); c.ec.subscriptions.push({ dispose: () => { clearTimeout(t); req.destroy(); } });
   });
   reg('entityApi.trpc', async () => {
     const base = await vscode.window.showInputBox({ prompt: 'tRPC base URL' }); const procs = base && (await vscode.window.showInputBox({ prompt: 'Procedures, comma separated' })); if (!base || !procs) return;
     await vscode.env.clipboard.writeText(trpcBatchUrl(base, procs.split(',').map((x) => ({ path: x.trim() })))); void vscode.window.showInformationMessage('tRPC batch URL copied.');
   });
+  const sseEntry = (block: string): LogEntry => { const f: Record<string, string[]> = {}; for (const l of block.split(/\r?\n/)) { if (l.startsWith(':')) continue; const k = l.indexOf(':'); const n = k < 0 ? l : l.slice(0, k); (f[n] ??= []).push(k < 0 ? '' : l.slice(k + 1).replace(/^ /, '')); } return { dir: 'in', label: [f.event?.[0] ?? 'message', f.id ? `#${f.id[0]}` : ''].join(' ').trim(), text: (f.data ?? []).join('\n') }; };
   const proto = async (file: string, fn: string, arg: unknown) => { try { return await lazy<Record<string, (a: unknown) => Promise<unknown>>>(file)[fn](arg); } catch (e) { void vscode.window.showErrorMessage(`${fn}: ${(e as Error).message}`); } };
   reg('entityApi.grpcCall', async () => {
     const target = await vscode.window.showInputBox({ prompt: 'gRPC target host:port' }); if (!target) return;
@@ -209,7 +256,9 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
     const method = await vscode.window.showInputBox({ prompt: 'Method, e.g. pkg.Service/Method' }); const body = method && (await vscode.window.showInputBox({ prompt: 'Request JSON (an array sends several messages for streaming calls)', value: '{}' })); if (!method || body === undefined) return;
     const tls = (await vscode.window.showQuickPick(['Plaintext', 'TLS'], { placeHolder: 'Transport' })) === 'TLS';
     const out = await proto('grpc.js', 'grpcCall', { target, protoFile: pf?.[0].fsPath, method, messages: body.trim().startsWith('[') ? JSON.parse(body) : [JSON.parse(body || '{}')], insecure: !tls });
-    protoOut.appendLine(JSON.stringify(out, null, 2)); protoOut.show(true);
+    const lg = mkLog(`gRPC ${method}`); const o = out as { responses?: unknown[]; status?: { name: string; details: string }; grpcurl?: string } | undefined; if (!o) return lg.add({ dir: 'error', text: 'call failed, see the error message' });
+    (body.trim().startsWith('[') ? JSON.parse(body) : [JSON.parse(body || '{}')]).forEach((m: unknown) => lg.add({ dir: 'out', text: JSON.stringify(m) })); (o.responses ?? []).forEach((m) => lg.add({ dir: 'in', text: JSON.stringify(m, null, 2) }));
+    lg.add({ dir: o.status?.name === 'OK' ? 'info' : 'error', text: `status ${o.status?.name}${o.status?.details ? ': ' + o.status.details : ''}` }); if (o.grpcurl) lg.add({ dir: 'info', label: 'grpcurl', text: o.grpcurl });
   });
   reg('entityApi.grpcServices', async () => {
     const target = await vscode.window.showInputBox({ prompt: 'gRPC target host:port (reflection)' }); if (!target) return; const out = await proto('grpc.js', 'grpcServices', { target, insecure: true }); protoOut.appendLine(JSON.stringify(out, null, 2)); protoOut.show(true);
@@ -217,11 +266,11 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
   reg('entityApi.mqtt', async () => {
     const url = await vscode.window.showInputBox({ prompt: 'Broker URL (mqtt://, mqtts://, ws://)' }); const topic = url && (await vscode.window.showInputBox({ prompt: 'Topic' })); if (!url || !topic) return;
     const payload = await vscode.window.showInputBox({ prompt: 'Publish payload (empty = subscribe only)' }); const qos = Number((await vscode.window.showQuickPick(['0', '1', '2'], { placeHolder: 'QoS' })) ?? 0); const retain = (await vscode.window.showQuickPick(['No', 'Retain'], { placeHolder: 'Retained message?' })) === 'Retain';
-    protoOut.show(true); await proto('mqtt.js', 'mqttSession', { url, topic, payload: payload || undefined, qos, retain, listenMs: 5000, log: (s: string) => protoOut.appendLine(s) });
+    const lg = mkLog(`MQTT ${topic}`); await proto('mqtt.js', 'mqttSession', { url, topic, payload: payload || undefined, qos, retain, listenMs: 5000, log: (l: string) => lg.add(lineEntry(l)) });
   });
   reg('entityApi.socketio', async () => {
     const url = await vscode.window.showInputBox({ prompt: 'Socket.IO URL (add the namespace to the path)' }); const ev = url && (await vscode.window.showInputBox({ prompt: 'Event to emit' })); if (!url || !ev) return;
-    const data = await vscode.window.showInputBox({ prompt: 'JSON data', value: '{}' }); protoOut.show(true); await proto('socketio.js', 'socketSession', { url, event: ev, data: JSON.parse(data || '{}'), listenMs: 5000, log: (s: string) => protoOut.appendLine(s) });
+    const data = await vscode.window.showInputBox({ prompt: 'JSON data', value: '{}' }); const lg = mkLog(`Socket.IO ${ev}`); await proto('socketio.js', 'socketSession', { url, event: ev, data: JSON.parse(data || '{}'), listenMs: 5000, log: (l: string) => lg.add(lineEntry(l)) });
   });
   reg('entityApi.mcp', async () => {
     const mode = await vscode.window.showQuickPick(['stdio', 'http']); if (!mode) return; const target = await vscode.window.showInputBox({ prompt: mode === 'stdio' ? 'Command line to start the MCP server' : 'MCP HTTP endpoint URL' }); if (!target) return;

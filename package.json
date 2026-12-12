@@ -2,7 +2,7 @@
   "name": "entity-api-client",
   "displayName": "Entity API Client",
   "description": "API client for VS Code: requests saved as files in your project, curl for every request, environments, assertions and a runner. No account, no telemetry. Imports Postman collections.",
-  "version": "26.12.12",
+  "version": "26.12.13",
   "icon": "media/icon.png",
   "publisher": "TabishAliMughal",
   "license": "MIT",
@@ -36,6 +36,7 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onView:entityApi.tree",
+    "onView:entityApi.history",
     "onStartupFinished"
   ],
   "capabilities": {
@@ -60,6 +61,10 @@
         {
           "id": "entityApi.tree",
           "name": "Requests"
+        },
+        {
+          "id": "entityApi.history",
+          "name": "History"
         }
       ]
     },
@@ -388,6 +393,21 @@
         "command": "entityApi.curlFeatures",
         "title": "Show System curl Features",
         "category": "Entity API"
+      },
+      {
+        "command": "entityApi.historyOpen",
+        "title": "Open History Response",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.historyRestore",
+        "title": "Restore History Entry as Request",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.newFromCatalog",
+        "title": "New Request from OpenAPI Catalog",
+        "category": "Entity API"
       }
     ],
     "menus": {
@@ -419,6 +439,16 @@
         },
         {
           "command": "entityApi.filterTag",
+          "when": "view == entityApi.tree",
+          "group": "1_filter"
+        },
+        {
+          "command": "entityApi.clearHistory",
+          "when": "view == entityApi.history",
+          "group": "navigation"
+        },
+        {
+          "command": "entityApi.newFromCatalog",
           "when": "view == entityApi.tree",
           "group": "1_filter"
         }
@@ -508,6 +538,22 @@
           "command": "entityApi.toggleFavourite",
           "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_a"
+        },
+        {
+          "command": "entityApi.historyRestore",
+          "when": "view == entityApi.history",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.compareHistory",
+          "when": "view == entityApi.history",
+          "group": "1_a"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "entityApi.historyOpen",
+          "when": "false"
         }
       ]
     },

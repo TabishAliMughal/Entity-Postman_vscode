@@ -16,7 +16,8 @@ const guard = (t: string) => { if (t.length > MAX) throw new Error('file too lar
 const load = (t: string): unknown => { guard(t); const s = t.replace(/^\uFEFF/, '').trim(); return s.startsWith('{') || s.startsWith('[') ? JSON.parse(s) : parseYaml(s); };
 
 // ---- OpenAPI 3.x / Swagger 2 (FR-102, 148) ----
-export interface CatalogRoute { method: string; path: string; name: string; params: { name: string; in: string; type: string; required: boolean; description?: string; example?: unknown }[] }
+export type { CatalogRoute } from './catalog';
+import type { CatalogRoute } from './catalog';
 export function importOpenApi(text: string): ImportResult & { catalog: CatalogRoute[]; baseUrl: string } {
   const d: any = load(text); if (!d || typeof d !== "object" || !(d.openapi || d.swagger) || typeof d.paths !== "object") throw new Error('not an OpenAPI or Swagger document');
   const r = rep(); const byTag = new Map<string, RequestFile[]>(); const catalog: CatalogRoute[] = [];
@@ -33,7 +34,7 @@ export function importOpenApi(text: string): ImportResult & { catalog: CatalogRo
     const req = request(op.summary ?? op.operationId ?? `${m} ${path}`, m, url, { description: op.description ?? '', params: q.map((p) => ({ name: p.name, value: String(p.example ?? p.schema?.example ?? ''), enabled: !!p.required, description: p.description ?? '' })), headers: h.map((p) => ({ name: p.name, value: String(p.example ?? ''), enabled: !!p.required })), ...(body ? { body } : {}), pathVariables: params.filter((p) => p.in === 'path').map((p) => ({ name: p.name, value: String(p.example ?? p.schema?.example ?? `{{${p.name}}}`) })) } as Partial<RequestFile>);
     (req as Record<string, unknown>).openapi = { operation: `${m} ${path}` };
     const tag = String(op.tags?.[0] ?? ''); (byTag.get(tag) ?? byTag.set(tag, []).get(tag)!).push(req); r.requests++;
-    catalog.push({ method: m.toUpperCase(), path, name: req.name, params: params.map((p) => ({ name: p.name, in: p.in, type: p.schema?.type ?? p.type ?? 'string', required: !!p.required, description: p.description, example: p.example })) });
+    catalog.push({ method: m.toUpperCase(), path, name: req.name, params: params.map((p) => ({ name: p.name, in: p.in, type: p.schema?.type ?? p.type ?? 'string', required: !!p.required, description: p.description, example: p.example, enum: p.schema?.enum ?? p.enum })) });
   }
   const children: ImportedNode[] = []; const top: RequestFile[] = [];
   for (const [tag, list] of byTag) { if (!tag) { top.push(...list); continue; } r.folders++; list.forEach((x, i) => (x.order = (i + 1) * 1024)); children.push({ type: 'folder', folder: folder(tag), children: [], requests: list }); }

@@ -4,7 +4,7 @@ An API client for VS Code. Requests are plain JSON files in `.entity/postman/` i
 
 ## Features
 
-- **Tree and editor**: nested folders, create/rename/duplicate/delete (trash), broken or merge-conflicted files are shown and never rewritten. Request editor with params, headers (duplicates and truly empty headers kept), bodies (JSON, text, XML, HTML, form, GraphQL), auth, assertions, scripts, settings and docs.
+- **Tree and editor**: `{{` variable completion and hover, history view, typed new-request form from an OpenAPI catalog, nested folders, create/rename/duplicate/delete (trash), broken or merge-conflicted files are shown and never rewritten. Request editor with params, headers (duplicates and truly empty headers kept), bodies (JSON, text, XML, HTML, form, GraphQL), auth, assertions, scripts, settings and docs.
 - **Movable cards**: drag the Response header to any edge, use the layout menu or `Entity API: Move Response Card Left/Right/Top/Bottom`; keyboard splitter; personal preference kept in VS Code, not in the project; stacks below 700 px.
 - **curl**: live curl for bash, cmd, PowerShell 7 and Windows PowerShell 5.1, redacted by default; import a curl command.
 - **Variables and environments**: scopes runtime > environment > folder, dynamic variables, `{{$base64 x}}`/`$sha256`/`$hmacSha256`/`$urlEncode`, secrets in SecretStorage bound to hosts, `.env.local.json` overrides, status bar switcher, base URL override.
