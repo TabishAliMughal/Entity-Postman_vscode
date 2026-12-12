@@ -14,7 +14,7 @@ message ErrorResponse { int32 error_code = 1; string error_message = 2; }`;
 export class ReflectionService {
   private client: grpc.Client;
   constructor(target: string, creds: grpc.ChannelCredentials) {
-    const root = protobuf.parse(PROTO).root; const def = grpc.loadPackageDefinition(loader.fromJSON(root.toJSON() as never, { defaults: true, oneofs: true })) as unknown as { grpc: { reflection: { v1alpha: { ServerReflection: grpc.ServiceClientConstructor } } } };
+    const root = protobuf.parse(PROTO, { keepCase: true }).root; const def = grpc.loadPackageDefinition(loader.fromJSON(root.toJSON() as never, { keepCase: true, defaults: true, oneofs: true })) as unknown as { grpc: { reflection: { v1alpha: { ServerReflection: grpc.ServiceClientConstructor } } } };
     this.client = new def.grpc.reflection.v1alpha.ServerReflection(target, creds);
   }
   private ask(req: Record<string, string>): Promise<Record<string, any>[]> {

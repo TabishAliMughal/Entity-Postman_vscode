@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { ProjectStore, flattenRequests, type FileSystem } from './core/store';
