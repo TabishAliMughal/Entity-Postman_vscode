@@ -2,7 +2,7 @@
   "name": "entity-api-client",
   "displayName": "Entity API Client",
   "description": "API client for VS Code: requests saved as files in your project, curl for every request, environments, assertions and a runner. No account, no telemetry. Imports Postman collections.",
-  "version": "26.12.13",
+  "version": "26.12.14",
   "icon": "media/icon.png",
   "publisher": "TabishAliMughal",
   "license": "MIT",
