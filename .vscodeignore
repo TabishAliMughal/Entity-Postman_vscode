@@ -2,6 +2,7 @@
 .vscode-test/**
 src/**
 test/**
+images/**
 docs/**
 out/**
 node_modules/**
