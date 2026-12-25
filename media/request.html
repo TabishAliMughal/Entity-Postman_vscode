@@ -1,0 +1,12 @@
+<div id="bar"><strong id="title"></strong><select id="method" aria-label="Method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select><input id="url" aria-label="URL"><button id="send" class="primary">Send</button>
+<details id="more"><summary>More</summary><div class="menu"><button id="save">Save</button>
+<label>Response <select id="layoutSel" aria-label="Response card position"><option>right</option><option>left</option><option>top</option><option>bottom</option></select></label><button id="resetLayout">Reset layout</button>
+<label>curl shell <select id="shell" aria-label="Shell"><option value="bash">bash</option><option value="cmd">cmd</option><option value="powershell">PowerShell 7</option><option value="powershell5">Windows PowerShell 5.1</option></select></label><button id="reveal">Copy runnable curl</button><button id="runTerminal">Run curl in terminal</button></div></details><span id="saveState"></span></div>
+<div id="scenario"></div>
+<div id="banners" role="status"></div>
+<div id="warn" class="warn" role="status"></div>
+<main id="cards" data-pos="right"><section class="card" id="reqCard" aria-label="Request"><header id="reqHead">Request</header><div class="content"><div id="desc" class="md"></div><details id="details"><summary>Request details</summary><div id="tabs" class="tabs"></div><div id="pane" role="tabpanel" aria-label="Request details"></div></details></div></section>
+<div class="splitter" id="splitter" role="separator" tabindex="0" aria-label="Resize cards"></div>
+<section class="card" id="resCard" aria-label="Response"><header id="resHead">Response <span id="status" role="status"></span></header><div class="content" id="resBody" tabindex="0"></div></section></main>
+<div id="curl"><div><strong>curl</strong> <button id="copyCurl">Copy (redacted)</button> <span id="curlNote"></span></div><pre id="curlText" tabindex="0" aria-label="curl command"></pre></div>
+<div id="live" class="sr" aria-live="polite"></div>

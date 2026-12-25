@@ -22,7 +22,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-family:var(--vscode-editor-fo
 .row{display:flex;gap:4px;margin:2px 0}.row input{flex:1;min-width:0}
 .s2{color:var(--vscode-testing-iconPassed)}.s3{color:var(--vscode-textLink-foreground)}.s4,.s5,.sE{color:var(--vscode-testing-iconFailed)}
 #curl{padding:6px;border-top:1px solid var(--vscode-panel-border)}#curl pre{max-height:90px;overflow:auto}
-.warn{color:var(--vscode-editorWarning-foreground)}.locked{opacity:.6}
+.warn{color:var(--vscode-editorWarning-foreground)}.locked{opacity:.85;font-style:italic}
 .sr{position:absolute;left:-9999px}
 
 table{border-collapse:collapse}th,td{border:1px solid var(--vscode-panel-border);padding:2px 6px;text-align:left}th{cursor:pointer}
@@ -30,3 +30,12 @@ table{border-collapse:collapse}th,td{border:1px solid var(--vscode-panel-border)
 #varpop{position:fixed;z-index:10;max-height:200px;overflow:auto;min-width:240px;background:var(--vscode-editorSuggestWidget-background,var(--vscode-input-background));border:1px solid var(--vscode-focusBorder)}
 #varpop .opt{padding:2px 6px;cursor:pointer;white-space:nowrap}
 #varpop .sel{background:var(--vscode-editorSuggestWidget-selectedBackground,var(--vscode-list-activeSelectionBackground));color:var(--vscode-list-activeSelectionForeground,inherit)}
+summary{cursor:pointer}summary:focus-visible,[tabindex]:focus-visible,a:focus-visible,th:focus-visible{outline:1px solid var(--vscode-focusBorder)}
+#more{position:relative}#more>summary{padding:3px 6px;border:1px solid var(--vscode-panel-border)}
+#more .menu{position:absolute;right:0;z-index:20;display:flex;flex-direction:column;gap:4px;padding:6px;min-width:220px;background:var(--vscode-menu-background,var(--vscode-editor-background));border:1px solid var(--vscode-panel-border)}
+#more .menu label{display:flex;gap:6px;justify-content:space-between;align-items:center}
+#scenario{display:flex;gap:12px;flex-wrap:wrap;padding:0 6px}.rPASS{color:var(--vscode-testing-iconPassed)}.rFAIL,.rERR{color:var(--vscode-testing-iconFailed)}
+.banner{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 6px;padding:3px 8px;border:1px solid var(--vscode-editorWarning-foreground)}
+.md{overflow-wrap:anywhere}.md:not(:empty){margin-bottom:6px}.md p,.md ul,.md ol,.md h2,.md h3,.md h4{margin:4px 0}.md a{color:var(--vscode-textLink-foreground)}
+.row.extract{flex-wrap:wrap}
+

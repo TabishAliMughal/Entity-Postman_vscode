@@ -92,6 +92,17 @@ export class ProjectStore {
     }
     return out;
   }
+  async loadProject(): Promise<{ scripts?: unknown; [k: string]: unknown } | undefined> {
+    const t = await this.fs.read(j(this.base, 'project.json')); const r = t === undefined ? undefined : this.parse<Record<string, unknown>>(t); return r?.ok ? r.v : undefined;
+  }
+  // Values extracted into an environment go to its gitignored local file, never the shared one (FR-037).
+  async setLocalVar(envFile: string, envName: string, name: string, value: string): Promise<void> {
+    await this.ensure(); const path = envFile.replace(/\.env\.json$/, '.env.local.json'); const t = await this.fs.read(path); const r = t === undefined ? undefined : this.parse<EnvFile>(t);
+    if (r && !r.ok) return; // a broken local file is never rewritten
+    const env = r?.v ?? ({ schemaVersion: SCHEMA_VERSION, kind: 'environment', id: uuid(), name: envName, variables: [] } as EnvFile);
+    env.variables = [...(env.variables ?? []).filter((v) => v.name !== name), { name, value }];
+    await this.fs.write(path, JSON.stringify(env, null, 2) + '\n');
+  }
   async saveEnv(env: EnvFile): Promise<string> {
     await this.ensure(); const dir = j(this.base, 'environments'); await this.fs.mkdirs(dir);
     const path = j(dir, `${slug(env.name)}.env.json`);

@@ -17,3 +17,8 @@ export function completeFields(schema: Schema, text: string, offset: number): st
   return (schema.types.get(type)?.fields ?? []).map((f) => f.name);
 }
 export function describeSchema(schema: Schema): { type: string; fields: string[] }[] { return [...schema.types.values()].filter((t) => !t.name.startsWith('__') && t.fields?.length).map((t) => ({ type: t.name, fields: t.fields!.map((f) => f.name) })); }
+// What the editor offers at the cursor: fields of the current type that match the word being typed.
+export function suggestFields(schema: Schema, query: string, offset: number): { from: number; items: string[] } {
+  const prefix = /[A-Za-z_]\w*$/.exec(query.slice(0, offset))?.[0] ?? '';
+  return { from: offset - prefix.length, items: completeFields(schema, query, offset - prefix.length).filter((f) => f.toLowerCase().startsWith(prefix.toLowerCase()) && f !== prefix) };
+}

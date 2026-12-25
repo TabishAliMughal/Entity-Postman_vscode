@@ -1,5 +1,5 @@
 export interface KV { name: string; value: string; enabled?: boolean; description?: string }
-export interface Body { mode: 'none' | 'json' | 'text' | 'xml' | 'html' | 'javascript' | 'form' | 'multipart' | 'binary' | 'graphql'; text?: string; form?: KV[]; file?: string; query?: string; variables?: string }
+export interface Body { mode: 'none' | 'json' | 'text' | 'xml' | 'html' | 'javascript' | 'form' | 'multipart' | 'binary' | 'graphql'; text?: string; form?: KV[]; file?: string; query?: string; variables?: string; operationName?: string }
 export interface Auth { type: string; [k: string]: unknown }
 export type Assertion =
   | { type: 'status'; equals?: number; in?: number[] }
@@ -20,7 +20,8 @@ export interface RequestFile {
   examples?: { name: string; status: number; headers: KV[]; body: string }[];
   [k: string]: unknown;
 }
-export interface FolderFile { schemaVersion: number; kind: 'folder'; id: string; name: string; order?: number; description?: string; defaults?: { auth?: Auth; headers?: KV[]; variables?: KV[] }; [k: string]: unknown }
+export interface Scripts { enabled?: boolean; preRequest?: string; postResponse?: string }
+export interface FolderFile { scripts?: Scripts; schemaVersion: number; kind: 'folder'; id: string; name: string; order?: number; description?: string; defaults?: { auth?: Auth; headers?: KV[]; variables?: KV[] }; [k: string]: unknown }
 export interface EnvFile { schemaVersion: number; kind: 'environment'; id: string; name: string; variables: { name: string; value: string; secret?: boolean }[]; defaults?: { baseUrl?: string; verifyTls?: boolean }; [k: string]: unknown }
 export interface TlsOptions { ca?: string | Buffer; cert?: string | Buffer; key?: string | Buffer; pfx?: Buffer; passphrase?: string; minVersion?: 'TLSv1' | 'TLSv1.1' | 'TLSv1.2' | 'TLSv1.3'; maxVersion?: 'TLSv1.2' | 'TLSv1.3' | 'TLSv1.1' | 'TLSv1'; ciphers?: string }
 export interface ProxyOptions { url: string; noProxy?: string[]; username?: string; password?: string }

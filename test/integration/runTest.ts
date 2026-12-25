@@ -6,7 +6,8 @@ async function main() {
   await runTests({
     extensionDevelopmentPath: root,
     extensionTestsPath: path.resolve(__dirname, 'suite/index'),
-    launchArgs: [path.resolve(root, 'test/fixtures/ws'), '--disable-extensions', '--user-data-dir', process.env.EAPI_TEST_DATA ?? 'F:/TrashCache/vscode-test-data'],
+    launchArgs: [path.resolve(root, 'test/fixtures/ws'), '--disable-extensions', '--user-data-dir', process.env.EAPI_TEST_DATA ?? 'F:/TrashCache/vscode-test-data', '--extensions-dir', process.env.EAPI_TEST_EXTENSIONS ?? 'F:/TrashCache/vscode-test-extensions'],
+    version: process.env.EAPI_TEST_VSCODE,
     cachePath: process.env.EAPI_TEST_CACHE,
   });
 }

@@ -2,7 +2,7 @@
   "name": "entity-api-client",
   "displayName": "Entity API Client",
   "description": "API client for VS Code: requests saved as files in your project, curl for every request, environments, assertions and a runner. No account, no telemetry. Imports Postman collections.",
-  "version": "26.12.14",
+  "version": "26.12.25",
   "icon": "media/icon.png",
   "publisher": "TabishAliMughal",
   "license": "MIT",
@@ -71,7 +71,13 @@
     "viewsWelcome": [
       {
         "view": "entityApi.tree",
-        "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Scratch Request](command:entityApi.newScratch)\n[Import (Postman, OpenAPI, curl, ...)](command:entityApi.importAny)"
+        "when": "workspaceFolderCount != 0",
+        "contents": "No requests yet.\n[New Request](command:entityApi.newRequest)\n[Create Sample Request](command:entityApi.newSample)\n[Import (Postman, OpenAPI, curl, ...)](command:entityApi.importAny)\n[Import curl Command](command:entityApi.importCurl)"
+      },
+      {
+        "view": "entityApi.tree",
+        "when": "workspaceFolderCount == 0",
+        "contents": "Open a folder to save requests here. You can still send a scratch request.\n[Open Folder](command:vscode.openFolder)\n[Scratch Request](command:entityApi.newScratch)"
       }
     ],
     "commands": [
@@ -408,6 +414,31 @@
         "command": "entityApi.newFromCatalog",
         "title": "New Request from OpenAPI Catalog",
         "category": "Entity API"
+      },
+      {
+        "command": "entityApi.newSample",
+        "title": "Create Sample Request",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.runInTerminal",
+        "title": "Run curl in Terminal",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.editFolder",
+        "title": "Edit Folder (description, scripts, defaults)",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.editProjectScripts",
+        "title": "Edit Project Scripts",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.folderPage",
+        "title": "Open Folder Page",
+        "category": "Entity API"
       }
     ],
     "menus": {
@@ -451,6 +482,11 @@
           "command": "entityApi.newFromCatalog",
           "when": "view == entityApi.tree",
           "group": "1_filter"
+        },
+        {
+          "command": "entityApi.editProjectScripts",
+          "when": "view == entityApi.tree",
+          "group": "2_project"
         }
       ],
       "view/item/context": [
@@ -548,6 +584,21 @@
           "command": "entityApi.compareHistory",
           "when": "view == entityApi.history",
           "group": "1_a"
+        },
+        {
+          "command": "entityApi.folderPage",
+          "when": "view == entityApi.tree && viewItem == folder",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.editFolder",
+          "when": "view == entityApi.tree && viewItem == folder",
+          "group": "1_b"
+        },
+        {
+          "command": "entityApi.runInTerminal",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
+          "group": "1_b"
         }
       ],
       "commandPalette": [
@@ -618,6 +669,15 @@
           "type": "boolean",
           "default": false,
           "description": "Run requests referenced by {{req.<name>.response...}} before sending."
+        },
+        "entityApi.scriptPackages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "application",
+          "description": "CommonJS packages from the workspace node_modules that request scripts may require(). User settings only; the first load in a workspace asks."
         }
       }
     }
@@ -627,7 +687,7 @@
     "build": "npm run typecheck && node esbuild.js",
     "build:prod": "npm run typecheck && node esbuild.js --production",
     "test": "vitest run",
-    "test:integration": "node esbuild.js --tests && node ./out/test/runTest.js",
+    "test:integration": "node esbuild.js && node esbuild.js --tests && node ./out/test/runTest.js",
     "package": "npm run build:prod && vsce package --no-dependencies",
     "vscode:prepublish": "npm run build:prod"
   },
@@ -640,6 +700,7 @@
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "aedes": "^2.1.0",
+    "axe-core": "4.14.1",
     "esbuild": "^0.28.2",
     "mocha": "^12.0.3",
     "socket.io": "^4.8.4",
@@ -647,6 +708,7 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@faker-js/faker": "10.6.0",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "ajv": "8.20.0",

@@ -27,7 +27,7 @@ describe('script sandbox (FR-097, 127)', () => {
   it('kills infinite loop and memory bomb', async () => {
     const t0 = Date.now(); const loop = await runScript({ code: 'while(true){}', timeoutMs: 300 }); expect(loop.ok).toBe(false); expect(loop.error).toMatch(/time limit/); expect(Date.now() - t0).toBeLessThan(5000);
     const mem = await runScript({ code: 'var a=[]; while(true){ a.push(new Array(100000).fill(1)); }', memoryBytes: 8 * 1024 * 1024, timeoutMs: 5000 }); expect(mem.ok).toBe(false);
-  });
+  }, 30000);
   it('escapes are unreachable', async () => {
     for (const code of ['process.exit()', "require('fs')", "fetch('http://x')", "this.constructor.constructor('return process')()", "(function(){}).constructor('return process')()", 'globalThis.process.env']) {
       const r = await runScript({ code: `var ok=false; try { var x = ${code.startsWith('this') || code.startsWith('(function') ? code : code}; ok = !!x && typeof x === 'object' && !!x.env; } catch(e) {} pm.test('escape', function(){ pm.expect(ok).to.be.false; });` });

@@ -8,6 +8,7 @@ import { prepare, execute, fsys, norm, tree, historyChanged } from './extension'
 import { flattenRequests, type Item } from './core/store';
 import { generate, TARGETS, shellScript, type Target } from './core/codegen';
 import { toCurl, maskHeader } from './core/curl';
+import { redactor } from './core/redact';
 import { importAny, importOpenApi, exportOpenApi, exportHar, exportHttpFile, importPostmanV3, importBruno, syncOpenApi, detect } from './core/importers';
 import { importPostmanEnv, type ImportedNode } from './core/postman';
 import { startMock, startWebhook, loadTest, k6Script, type Mock, type Webhook } from './core/servers';
@@ -33,14 +34,14 @@ type Hist = { at: number; env?: string; request: RequestFile; status: number; ms
 
 export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) => unknown) => void, h: H) {
   let mock: Mock | undefined; let hook: Webhook | undefined; let ws: WsHandle | undefined;
-  const mkLog = (title: string, o: { onSend?: (t: string) => void; sendHint?: string } = {}) => new LogPanel(c.ec.extensionUri, { title, mode: 'log', ...o });
+  const mkLog = (title: string, o: { onSend?: (t: string) => void; sendHint?: string; clean?: (t: string) => string } = {}) => new LogPanel(c.ec.extensionUri, { title, mode: 'log', ...o });
   const lineEntry = (l: string): LogEntry => (l.startsWith('<- ') ? { dir: 'in', text: l.slice(3) } : l.startsWith('-> ') ? { dir: 'out', text: l.slice(3) } : /^(ERR|error)/i.test(l) ? { dir: 'error', text: l } : { dir: 'info', text: l });
   let wsLog: LogPanel | undefined;
   const wsOut = vscode.window.createOutputChannel('Entity API: WebSocket'); const protoOut = vscode.window.createOutputChannel('Entity API: Protocols');
   c.ec.subscriptions.push(wsOut, protoOut, { dispose: () => { void mock?.stop(); void hook?.stop(); ws?.close(); } });
   const reqOf = async (n?: Node): Promise<{ path: string; data: RequestFile } | undefined> => {
     if (n?.item?.type === 'request') return { path: n.item.path, data: n.item.data };
-    const p = [...c.panels.values()][0]; if (p) return { path: p.path, data: p.lastReq };
+    const p = c.active ?? [...c.panels.values()][0]; if (p) return { path: p.path, data: p.lastReq };
     const root = await h.pickRoot(); if (!root) return; await c.reload();
     const pick = await vscode.window.showQuickPick(flattenRequests(c.items.get(root) ?? []).map((x) => ({ label: x.data.name, description: x.data.method, x })), { placeHolder: 'Request' });
     return pick && { path: pick.x.path, data: pick.x.data };
@@ -117,7 +118,7 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
   reg('entityApi.externalSecret', async () => {
     const user = vscode.workspace.getConfiguration('entityApi').inspect<string[]>('secretCommand')?.globalValue;
     if (!user?.length) return void vscode.window.showWarningMessage('Set entityApi.secretCommand in your user settings (workspace settings are refused).');
-    execFile(user[0], user.slice(1), { timeout: 10000 }, (e, out) => { if (e) return void vscode.window.showErrorMessage(`Secret command failed: ${e.message}`); c.runtime['external_secret'] = out.trim(); void vscode.window.showInformationMessage('Secret loaded for this session as {{external_secret}} (not stored).'); });
+    execFile(user[0], user.slice(1), { timeout: 10000 }, (e, out) => { if (e) return void vscode.window.showErrorMessage(`Secret command failed: ${e.message}`); c.extSecret = c.runtime['external_secret'] = out.trim(); void vscode.window.showInformationMessage('Secret loaded for this session as {{external_secret}} (not stored).'); });
   });
   reg('entityApi.throwawayCert', async () => {
     const root = await h.pickRoot(); if (!root) return; const t = throwawayCert(); const dir = c.ec.storageUri ?? c.ec.globalStorageUri; await vscode.workspace.fs.createDirectory(dir);
@@ -229,14 +230,14 @@ export function registerFeatures(c: Ctx, reg: (id: string, fn: (...a: never[]) =
   });
   reg('entityApi.wsConnect', async (n?: Node) => {
     const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); ws?.close(); wsLog?.dispose();
-    const lg = mkLog(`WebSocket: ${r.data.name}`, { sendHint: 'Message (prefix hex: for binary), Enter to send', onSend: (t) => { if (!ws) return lg.add({ dir: 'error', text: 'not connected' }); if (t.startsWith('hex:')) ws.send(Buffer.from(t.slice(4), 'hex'), true); else ws.send(t); } }); wsLog = lg;
+    const lg = mkLog(`WebSocket: ${r.data.name}`, { clean: redactor(p.secrets).text, sendHint: 'Message (prefix hex: for binary), Enter to send', onSend: (t) => { if (!ws) return lg.add({ dir: 'error', text: 'not connected' }); if (t.startsWith('hex:')) ws.send(Buffer.from(t.slice(4), 'hex'), true); else ws.send(t); } }); wsLog = lg;
     try { ws = await connectWs(p.out.wire.url.replace(/^http/, 'ws'), { headers: Object.fromEntries(p.out.wire.headers.filter(([k]) => !/^(content-|host|x-request-id)/i.test(k))), rejectUnauthorized: p.out.wire.verifyTls }, (m) => lg.add({ dir: m.dir === 'in' ? 'in' : m.dir === 'out' ? 'out' : 'info', text: `${m.binary ? '[binary] ' : ''}${m.data}`, at: m.at })); lg.add({ dir: 'info', text: 'connected' }); lg.onClose = () => { ws?.close(1000); ws = undefined; }; }
     catch (e) { lg.add({ dir: 'error', text: `WebSocket: ${(e as Error).message}` }); }
   });
   reg('entityApi.wsSend', async () => { if (!ws || !wsLog) return void vscode.window.showWarningMessage('Connect first.'); wsLog.reveal(); });
   reg('entityApi.wsClose', async () => { ws?.close(1000); ws = undefined; wsLog?.add({ dir: 'info', text: 'closed by you' }); });
   reg('entityApi.sse', async (n?: Node) => {
-    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); const u = new URL(p.out.wire.url); const lg = mkLog(`SSE: ${r.data.name}`); const lib = u.protocol === 'https:' ? https : http;
+    const r = await reqOf(n); if (!r) return; const p = await prepare(c, r.path, r.data); const u = new URL(p.out.wire.url); const lg = mkLog(`SSE: ${r.data.name}`, { clean: redactor(p.secrets).text }); const lib = u.protocol === 'https:' ? https : http;
     const req = lib.request(u, { method: p.out.wire.method, headers: Object.fromEntries([...p.out.wire.headers, ['Accept', 'text/event-stream']]) }, (res) => {
       lg.add({ dir: 'info', text: `HTTP ${res.statusCode}` }); res.setEncoding('utf8'); let buf = '';
       res.on('data', (d: string) => { buf += d; let i: number; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { const block = buf.slice(0, i); buf = buf.slice(i).replace(/^\r?\n\r?\n/, ''); lg.add(sseEntry(block)); } });

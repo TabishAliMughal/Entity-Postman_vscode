@@ -77,7 +77,7 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
     let r: http.ClientRequest;
     const onErr = (e: NodeJS.ErrnoException) => resolve(fail(/SELF_SIGNED|UNABLE_TO_VERIFY|CERT_|DEPTH_ZERO/.test(e.code ?? '') ? `TLS verification failed (${e.code}); add the CA to the environment or turn off "verify TLS" for this request` : /ERR_SSL|ssl|tls|alert|protocol version|handshake/i.test(`${e.code} ${e.message}`) ? `TLS error: ${e.message}${tl.ciphers || tl.minVersion || tl.maxVersion ? ' (check the TLS version / cipher settings; BoringSSL in VS Code supports a limited set)' : ''}` : e.message || String(e.code)));
     const start = (opts: https.RequestOptions, lib: typeof http | typeof https) => {
-      r = lib.request(opts, finish);
+      try { r = lib.request(opts, finish); } catch (e) { return resolve(fail((e as Error).message)); }
       r.on('socket', (s) => {
         const tc = Date.now();
         s.on('connect', () => { tConn = Date.now() - t0; });

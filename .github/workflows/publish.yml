@@ -1,0 +1,25 @@
+# Manual only. Needs the repository secrets VSCE_PAT (Marketplace) and OVSX_PAT (Open VSX).
+name: Publish
+on:
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # release gate: fails while any requirement in test/coverage.json is still open
+      - run: npm test
+        env:
+          EAPI_GATE: '1'
+      - run: npm run package
+      - run: npx vsce publish --packagePath *.vsix
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      - run: npx --yes ovsx publish *.vsix
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

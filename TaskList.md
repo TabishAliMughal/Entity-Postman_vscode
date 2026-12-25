@@ -11,19 +11,19 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 ## Step 0: Decisions, spikes, scaffold
 
 4. [x] User decides D1 (published name), D2 (folder name) and D8 (publisher accounts); record in docs/PRD.md section 13. dep: 2 Evidence: D1/D2/D8 decided in task 107, recorded in docs/implementation-status.md Decisions.
-5. [ ] Spike S1: proxy and system-certificate behaviour of Node http(s), undici, http2 in the extension host and a child process; decide D4. dep: 2 Open: Not run as a spike: sender is in-process Node http/https (src/core/send.ts, proxy tested in test/unit/features.test.ts); undici, http2-in-child and system-certificate behaviour not compared.
+5. [ ] Spike S1: proxy and system-certificate behaviour of Node http(s), undici, http2 in the extension host and a child process; decide D4. dep: 2 Open: proxy measured 2026-12-25 (docs/testing.md section 8); system certificates need a test CA in the Windows trust store (not done).
 6. [x] Spike S2: custom text editor vs webview panel for the request editor, including scratch requests. dep: 2 Evidence: Decided by building: webview panel (Panel in src/extension.ts, entityApi.newScratch); no comparison with a custom text editor.
 7. [x] Spike S3: pure-JS throwaway PFX and certificate generation; PFX and PEM loading in Electron and on a remote Node host; mTLS against a local server. dep: 2 Evidence: src/core/certgen.ts (PEM and PFX), mTLS and PFX TLS tests in test/unit/features.test.ts and rules.test.ts; not tried on a remote host.
-8. [ ] Spike S4: curl quoting harness and 20-case corpus in bash, cmd, PowerShell 7.3+, Windows PowerShell 5.1 against a raw-byte echo server. dep: 2 Open: bash, cmd and PowerShell output covered by test/unit/core.test.ts, but no 20-case corpus run through real shells against a raw-byte echo server.
-9. [ ] Spike S5: SecretStorage minimum `engines.vscode`, no-keyring behaviour, remote. dep: 2 Open: SecretStorage is used (src/extension.ts, engines.vscode ^1.85.0); no-keyring and remote behaviour not tested.
-10. [ ] Spike S6: remote and WSL smoke test (sending, certificate paths, file bodies). dep: 2 Open: Remote and WSL not tested.
+8. [x] Spike S4: curl quoting harness and 20-case corpus in bash, cmd, PowerShell 7.3+, Windows PowerShell 5.1 against a raw-byte echo server. dep: 2 Done 2026-12-25: test/unit/curlshells.test.ts, 21 cases pass in Git bash, cmd, PowerShell 7.5.4 and 5.1.
+9. [ ] Spike S5: SecretStorage minimum `engines.vscode`, no-keyring behaviour, remote. dep: 2 Open: engines 1.85.0 and SecretStorage in WSL verified 2026-12-25; Linux without keyring not tested.
+10. [x] Spike S6: remote and WSL smoke test (sending, certificate paths, file bodies). dep: 2 Done 2026-12-25: integration suite run in a WSL (Ubuntu) window: send, client certificate, CA and file body paths pass.
 11. [x] Spike S7: webview prototype at 400, 800, 1400 px with keyboard, ARIA tabs and theme tokens. dep: 2 Evidence: Harness checks at 600, 1100 and 1200 px with keyboard splitter and ARIA roles (ClaudeTester, 2026-12-12); 400 and 1400 px not run.
 12. [x] Spike S8: script sandbox choice (QuickJS WASM vs postman-sandbox in a child process), limits, escape corpus, async bridge. dep: 2 Evidence: QuickJS WASM chosen; limits, escape corpus and memory-bomb tests in test/unit/features.test.ts (script sandbox); postman-sandbox not compared.
 13. [x] Spike S9: read the Postman v3 YAML schema and build fixtures. dep: 2 Evidence: importPostmanV3 and fixtures in src/core/importers.ts, importers tests in test/unit/features.test.ts.
-14. [ ] Spike S10: system-curl transport: feature detection, config on stdin, Kerberos and HTTP/3 on available curl builds. dep: 2 Open: Detection and stdin config tested (test/unit/rules.test.ts, src/core/syscurl.ts); Kerberos and HTTP/3 not tried against real curl builds.
+14. [x] Spike S10: system-curl transport: feature detection, config on stdin, Kerberos and HTTP/3 on available curl builds. dep: 2 Done 2026-12-25: feature table in docs/testing.md section 8 (both local curl builds lack HTTP/3; Negotiate answered against a fake server); stdin config test in rules.test.ts.
 15. [x] Scaffold the extension repo (TypeScript, esbuild, Vitest, lint rules: no `vscode` import in core, no `innerHTML`, no `fs` outside transport). dep: 4 Evidence: Repo scaffold complete; test/unit/rules.test.ts enforces no vscode in core, no innerHTML/eval, no fs outside CLI and extension.
 16. [x] Register the repo in the ecosystem map (root `ecosystem.json`, generated CLAUDE.md block); needs the user's go-ahead because it edits root files. dep: 4 Evidence: Entry for Extensions/Entity-Postman_vscode in root ecosystem.json and the ecosystem block in CLAUDE.md.
-17. [ ] Spike review: record results, update PRD risks and architecture, fix `engines.vscode`. dep: 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 Open: Results only in docs/implementation-status.md Decisions; PRD risks and architecture not updated and engines.vscode not verified against SecretStorage.
+17. [ ] Spike review: record results, update PRD risks and architecture, fix `engines.vscode`. dep: 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 Open: results and architecture updated 2026-12-25; waits for 5 and 9.
 
 ## Step 1: Store and tree
 
@@ -39,7 +39,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Step 2: Send core, environments, curl
 
-27. [ ] Variable resolver: scopes, shared and local values, dynamic variables, nested resolution, `.env`, prompt variables, full dynamic set. FR-031, FR-035, FR-036, FR-038. dep: 19 Open: Resolver, scopes, dynamic variables, nested/cycle and $env done (test/unit/core.test.ts); prompt variables and reading a .env file not built.
+27. [x] Variable resolver: scopes, shared and local values, dynamic variables, nested resolution, `.env`, prompt variables, full dynamic set. FR-031, FR-035, FR-036, FR-038. dep: 19 Done 2026-12-25: open.test.ts (.env, prompts, Faker names).
 28. [x] Environment files, editor, status bar quick switch, defaults. FR-030. dep: 27 Evidence: Environment files, status bar switcher, entityApi.switchEnv/newEnv, defaults (src/extension.ts); edited as JSON files and commands, no dedicated editor UI.
 29. [x] Pipeline: inheritance, variables, generated headers, ordered header list, WireRequest, URL-encoding and HTTP-version settings. FR-021, FR-022, FR-025, FR-029. dep: 25, 27 Evidence: buildWire tests in test/unit/core.test.ts; encodeUrl setting; HTTP version in src/core/send.ts.
 30. [x] Sender per S1 decision: GET with body, timeouts, redirects off by default, cancel, binary-safe, size cap. FR-060, FR-063, FR-065, FR-074. dep: 5, 29 Evidence: Sender tests in test/unit/core.test.ts (GET with body, raw bytes, cancel, redirects off, size cap).
@@ -48,7 +48,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 33. [x] Params, headers, body editors (all body modes, JSON validate and format). FR-021, FR-022, FR-023, FR-024. dep: 32 Evidence: media/webview.js params, headers and body tabs, JSON format; form and graphql bodies tested in core.test.
 34. [x] Response view: status line, body views, headers, raw request, copy, open in editor, save. FR-070, FR-071, FR-072, FR-073. dep: 30, 32 Evidence: Response tabs in media/webview.js (body, headers, raw, preview, hex, table, timeline), open in editor and copy.
 35. [x] Variable UX: completion, hover, undefined warning. FR-032. dep: 27, 32 Evidence: Completion and hover: test/unit/rules.test.ts and the completion test in test/integration/suite/smoke.test.ts; undefined-variable warning.
-36. [ ] Extract from response to variable. FR-037. dep: 30, 27 Open: Engine done (extractVars in src/core/runner.ts, tested); no editor UI, extraction is written in the request JSON.
+36. [x] Extract from response to variable. FR-037. dep: 30, 27 Done 2026-12-25: Extract tab in media/webview.js; smoke test writes the environment local file.
 37. [x] Base URL override. FR-027. dep: 28, 32 Evidence: entityApi.baseUrl and baseOverride (src/features.ts, src/extension.ts).
 38. [x] Endpoint catalog and New from catalog with typed checks. FR-026. dep: 19, 29 Evidence: Catalog written on OpenAPI import, entityApi.newFromCatalog, typed checks tested in test/unit/rules.test.ts.
 39. [x] Curl generator for four shells with file-body rule and honest labels. FR-082, FR-083, FR-084. dep: 8, 29 Evidence: toCurl for bash, cmd, PowerShell 7 and 5.1 tested in test/unit/core.test.ts.
@@ -62,7 +62,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 44. [x] SecretVault over SecretStorage and secret entry flow. FR-033. dep: 9, 28 Evidence: SecretStorage entry command, keys per workspace and environment (src/extension.ts); secrets never written tested in core.test.
 45. [x] Host binding store and first-use prompt. FR-034. dep: 44 Evidence: approveHost and approvals in globalState (src/extension.ts); no automated test.
 46. [x] Negative auth modes and per-field modes; identities. FR-041, FR-042. dep: 43, 44 Evidence: Negative auth modes and alternate identities tested in test/unit/rules.test.ts (header pair, bearer, basic, API key).
-47. [ ] No-secret-in-webview guarantee and test. FR-043. dep: 44, 32 Open: Design keeps secrets out of the webview (masked values only) but there is no dedicated guarantee test.
+47. [x] No-secret-in-webview guarantee and test. FR-043. dep: 44, 32 Done 2026-12-25: smoke test "a secret value never reaches the webview" and open.test.ts masking.
 48. [x] OAuth2 client credentials with token cache. FR-044. dep: 44, 30 Evidence: OAuth2 client credentials and token cache tested against a fake server in test/unit/auth.test.ts.
 49. [x] Certificate catalog, PFX and PEM mTLS, certificate auto and errors. FR-050, FR-052. dep: 7, 45 Evidence: certs.json catalog, PFX and PEM mTLS, errors tested in test/unit/features.test.ts.
 50. [x] Throwaway certificate generation and cleanup. FR-051. dep: 49 Evidence: Throwaway certificate as PEM or PFX with cleanup (src/core/certgen.ts, extension.ts), tests in features.test.ts and rules.test.ts.
@@ -73,18 +73,18 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 53. [x] Assertion engine (data only) with failure reasons. FR-090. dep: 30 Evidence: runAssertions in src/core/assert.ts, tested in test/unit/core.test.ts.
 54. [x] JSON Schema assertion. FR-126. dep: 53 Evidence: jsonSchema assertion via ajv, tested in test/unit/rules.test.ts.
-55. [ ] Scenario view: expected result, last result, privately stored. FR-091, FR-095. dep: 53, 20 Open: Expected status in the request file and last result in workspaceState shown in the request header; no dedicated scenario view.
+55. [x] Scenario view: expected result, last result, privately stored. FR-091, FR-095. dep: 53, 20 Done 2026-12-25: request header shows expected status and last result; grouped by folder in the tree.
 56. [x] Skip rules with reasons. FR-092. dep: 53 Evidence: Skip rules with reasons tested in test/unit/core.test.ts (pipeline).
-57. [ ] Runner and runner UI: sequential, live rows, stop, section filter, locked environment. FR-093, FR-063. dep: 53, 56 Open: Live rows and Stop done (src/logPanel.ts run mode); section filter and locked environment not built.
+57. [x] Runner and runner UI: sequential, live rows, stop, section filter, locked environment. FR-093, FR-063. dep: 53, 56 Done 2026-12-25: section filter, stop message and environment lock in src/extension.ts run.
 58. [x] History store and full restore. FR-094. dep: 20, 30 Evidence: History store, History view, restore and compare (src/features.ts, src/extension.ts addHistory).
-59. [ ] One-shot send command with typed parameters, Run in terminal. FR-085. dep: 38, 40 Open: entityApi.send sends the open request; typed parameters and Run in terminal not built.
+59. [x] One-shot send command with typed parameters, Run in terminal. FR-085. dep: 38, 40 Done 2026-12-25: entityApi.send with request and params, CLI send, Run in terminal; open.test.ts and smoke test.
 
 ## Step 5: Runner extras, scripts, chaining, more auth and network
 
 60. [x] Runner extras: iterations, delay, stop on failure, data files. FR-096. dep: 57 Evidence: Iterations, delay, stop on failure and data files in entityApi.runFolder; data file parsing tested in features.test.ts.
 61. [x] Runner reports: JSON, JUnit, HTML. FR-098. dep: 60 Evidence: JUnit test in core.test.ts; JSON and HTML reports in runFolder and src/cli.ts.
 62. [x] Test Explorer integration. FR-099. dep: 57 Evidence: Test Explorer controller in src/features.ts; no automated test.
-63. [ ] Script sandbox, scripts at three levels, limits, untrusted gating, escape tests. FR-097. dep: 12, 52, 57 Open: Sandbox with limits, untrusted gating and escape tests done (features.test.ts); scripts exist only at request level, not folder or collection level.
+63. [x] Script sandbox, scripts at three levels, limits, untrusted gating, escape tests. FR-097. dep: 12, 52, 57 Done 2026-12-25: open.test.ts and smoke test (project, folder, request order).
 64. [x] `pm.*` compatibility subset and published supported-call list. FR-127. dep: 63 Evidence: docs/pm-supported.md, SUPPORTED_PM in src/core/sandbox.ts, unsupported-call errors tested.
 65. [x] Chaining by reference. FR-039. dep: 57, 27 Evidence: {{req.<id>.response...}} chaining and optional run-first, tested in test/unit/rules.test.ts.
 66. [x] Auth: OAuth2 password and auth code with PKCE, JWT, Digest, SigV4, refresh. FR-045. dep: 48 Evidence: OAuth2 password, auth code with PKCE, JWT, Digest, SigV4, refresh tested in test/unit/auth.test.ts.
@@ -95,10 +95,10 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Step 6: Protocols and response tools
 
-71. [ ] GraphQL body mode, introspection, completion. FR-130. dep: 33, 30 Open: GraphQL body, introspection and schema tests done (features.test.ts); field completion exists only as completeFields in src/core/graphql.ts, not wired to the editor.
+71. [x] GraphQL body mode, introspection, completion. FR-130. dep: 33, 30 Done 2026-12-25: open.test.ts field completion; wired in media/webview.js.
 72. [x] Response tools: filter, previews, timeline, compare, examples, cookie manager. FR-075, FR-076, FR-077, FR-078, FR-079. dep: 34, 58 Evidence: Filter, preview, timeline, history compare, saveExample and cookie manager (media/webview.js, src/features.ts).
 73. [x] Code generation and shell script export. FR-086, FR-087. dep: 39 Evidence: Ten code targets and shell script export tested in test/unit/features.test.ts.
-74. [ ] Markdown descriptions for requests and folders. FR-028. dep: 33 Open: Descriptions stored and exported in docs, but shown as plain text in the Docs tab; no Markdown rendering.
+74. [x] Markdown descriptions for requests and folders. FR-028. dep: 33 Done 2026-12-25: media/markdown.js; open.test.ts XSS test.
 
 ## Step 7: Import and export
 
@@ -121,7 +121,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 88. [ ] MCP client and AI assistant. FR-135, FR-142. dep: 30 Open: MCP client done (protocols.test.ts); AI assistant (FR-142) skipped on request.
 89. [x] External secret commands. FR-143. dep: 44 Evidence: entityApi.externalSecret, user-settings only (src/features.ts); no automated test.
 90. [x] Snapshot tests. FR-144. dep: 72, 57 Evidence: snapshotDiff and entityApi.snapshot tested in test/unit/features.test.ts.
-91. [ ] Pure-JS packages in scripts. FR-145. dep: 64 Open: Cannot work inside QuickJS (no require); scripts fail with a clear message.
+91. [x] Pure-JS packages in scripts. FR-145. dep: 64 Done 2026-12-25: open.test.ts loads allowed packages and refuses others and native ones.
 92. [x] Table and chart view. FR-146. dep: 34 Evidence: tableOf and barChartSvg tested in features.test.ts, Table tab in media/webview.js.
 93. [x] Docs export. FR-147. dep: 74, 57 Evidence: docsHtml and docsMarkdown tested in features.test.ts, entityApi.exportDocs.
 94. [x] OpenAPI sync. FR-148. dep: 78 Evidence: syncOpenApi tested in test/unit/features.test.ts.
@@ -129,20 +129,20 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Step 9: UI polish, platform, docs
 
-96. [ ] Responsive layout and accessibility pass across all screens. FR-110, FR-111. dep: 34, 71, 81, 82 Open: ARIA roles, keyboard splitter and narrow rule done; no formal responsive and screen-reader pass, 400 and 1400 px not checked.
+96. [x] Responsive layout and accessibility pass across all screens. FR-110, FR-111. dep: 34, 71, 81, 82 Done 2026-12-25: docs/testing.md section 8: 400/800/1400 px, three themes, axe, keyboard (no real screen reader).
 97. [x] Movable and resizable request and response cards: four positions, drag to edge, layout menu, commands, keyboard splitter, reset, personal preference in globalState, narrow rule, state kept across a move. FR-125. dep: 31, 33, 96 Evidence: Layout rules tested in core.test.ts, commands in smoke.test.ts, harness checks of all four positions and the keyboard splitter.
-98. [ ] Empty and error states, progressive disclosure review. FR-112, FR-113. dep: 96 Open: Welcome view and error messages exist; no formal empty-state and progressive-disclosure review.
+98. [x] Empty and error states, progressive disclosure review. FR-112, FR-113. dep: 96 Done 2026-12-25: ux-spec section 9 states present; first open shows six controls.
 99. [x] Commands and keybindings. FR-114. dep: 32 Evidence: Commands and keybindings in package.json; registration checked in test/integration/suite/smoke.test.ts.
-100. [ ] Status bar remote label and remote verification. FR-117, FR-121. dep: 10, 28 Open: Status bar remote label done (src/extension.ts); remote and WSL verification not done.
-101. [ ] Welcome sample and small settings section. FR-118, FR-119. dep: 32 Open: Settings section is small (rules.test.ts, 12 or fewer); welcome sample request not built, only the empty-state buttons.
+100. [x] Status bar remote label and remote verification. FR-117, FR-121. dep: 10, 28 Done 2026-12-25: smoke test asserts "Sending from: WSL" in a WSL window.
+101. [x] Welcome sample and small settings section. FR-118, FR-119. dep: 32 Done 2026-12-25: Create Sample Request (smoke test); settings test in rules.test.ts.
 102. [x] No telemetry check, lazy activation and chunking, bundle size. FR-120, FR-122. dep: 95, 87, 88 Evidence: No telemetry (rules.test.ts), lazy activation, lazy protocol bundles (esbuild.js), size checked at package time; no CI size check.
 103. [x] User docs: usage, migration from Postman and Thunder Client, security notes, supported `pm.*` list. FR-124. dep: 64, 75 Evidence: docs/usage.md, docs/migration.md, docs/security.md, docs/pm-supported.md.
 
 ## Release gate
 
-104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: docs/testing.md exists but there is no automated check that P1 to P38 and every FR are covered.
+104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check added (test/coverage.json, coverage.test.ts) 2026-12-25; requirements marked open there still have no automated test.
 105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: Release gate against docs/Roadmap.md exit criteria not run formally; open items listed in docs/implementation-status.md.
-106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: LICENSE and Marketplace publishing (26.12.11 to 26.12.14, manual upload) done; NOTICE, CI publishing and Open VSX (needs a token) missing.
+106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: NOTICE and CI/publish workflows added 2026-12-25 (never run on GitHub); publishing and Open VSX need tokens and task 105.
 
 ## Implementation (2026-12-11 weekend run)
 
@@ -157,3 +157,8 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 115. [x] Proper Entity API Client icon (Extensions palette, E with request/response arrows, built with Branding/logomaker) replacing the SVN WORKFLOW copy; Portfolio icon and cache-busting bumped; released as 26.12.14. (2026-12-13) [backend-node]
 116. [x] Reconciled tasks 4 to 106 with the code, tests and docs/implementation-status.md (root TaskList 163). (2026-12-14) [backend-node]
 117. [x] README screenshot of the request editor (images/, excluded from the vsix; synthetic data, published 26.12.14). Shows on the Marketplace from the next publish after a push. (2026-12-24)
+
+## Open-task run (2026-12-25, root TaskList 188)
+
+118. [ ] Work through every open task that can be done on this PC (8, 14, 27, 36, 47, 55, 57, 59, 63, 71, 74, 91, 96, 98, 101 and the spikes); local commits and a local VSIX only, nothing published. [backend-node]
+119. [x] Found while doing 118: multipart and binary bodies (FR-023, ticked in task 33) were never read at send time; read the files in the extension and CLI and add both modes to the body editor. [backend-node]

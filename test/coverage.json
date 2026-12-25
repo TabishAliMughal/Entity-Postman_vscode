@@ -1,0 +1,449 @@
+{
+ "FR-001": [
+  "creates nothing until saved"
+ ],
+ "FR-002": [
+  "creates nothing until saved"
+ ],
+ "FR-003": {
+  "open": "multi-root tree has no automated test"
+ },
+ "FR-004": {
+  "open": "scratch save prompt has no automated test"
+ },
+ "FR-005": [
+  "creates nothing until saved"
+ ],
+ "FR-006": [
+  "creates nothing until saved"
+ ],
+ "FR-007": [
+  "creates nothing until saved"
+ ],
+ "FR-008": [
+  "no node:fs outside"
+ ],
+ "FR-009": {
+  "open": "tree rendering and Reopen as Text have no automated test"
+ },
+ "FR-010": {
+  "open": "tree rendering and Reopen as Text have no automated test"
+ },
+ "FR-011": [
+  "folders, collisions, rename"
+ ],
+ "FR-012": {
+  "open": "tree filter, tags, favourites and draft restore have no automated test"
+ },
+ "FR-013": {
+  "open": "tree filter, tags, favourites and draft restore have no automated test"
+ },
+ "FR-014": [
+  "auth inherit from folder"
+ ],
+ "FR-015": {
+  "open": "tree filter, tags, favourites and draft restore have no automated test"
+ },
+ "FR-016": [
+  "the real webview loads"
+ ],
+ "FR-020": {
+  "open": "method list and Enter-to-send have no automated test"
+ },
+ "FR-021": [
+  "params, disabled params"
+ ],
+ "FR-022": [
+  "sends GET with body"
+ ],
+ "FR-023": [
+  "sends file bytes and fields",
+  "form and graphql bodies",
+  "client certificate, CA and body files"
+ ],
+ "FR-024": {
+  "open": "JSON validate and format in the editor have no automated test"
+ },
+ "FR-025": [
+  "base url joins"
+ ],
+ "FR-026": [
+  "builds a request from a route",
+  "typed parameter checks"
+ ],
+ "FR-027": [
+  "base url joins"
+ ],
+ "FR-028": [
+  "renders a subset",
+  "sample request and folder page"
+ ],
+ "FR-029": [
+  "h2 over TLS with ALPN"
+ ],
+ "FR-030": {
+  "open": "environment switching has no automated test"
+ },
+ "FR-031": [
+  "narrowest scope wins"
+ ],
+ "FR-032": [
+  "completion replaces the partial name",
+  "completion and hover work"
+ ],
+ "FR-033": [
+  "a secret value never reaches",
+  "secret values never written",
+  "masks every encoding"
+ ],
+ "FR-034": {
+  "open": "host approval prompt has no automated test"
+ },
+ "FR-035": [
+  "local override wins"
+ ],
+ "FR-036": [
+  "every Faker name",
+  "parses .env",
+  "finds each prompt once",
+  "nested and cycle"
+ ],
+ "FR-037": [
+  "writes the gitignored local file only",
+  "evaluate, extract"
+ ],
+ "FR-038": [
+  "every Faker name",
+  "parses .env",
+  "finds each prompt once",
+  "nested and cycle"
+ ],
+ "FR-039": [
+  "resolves body JSONPath"
+ ],
+ "FR-040": [
+  "auth inherit from folder"
+ ],
+ "FR-041": [
+  "wrong never reuses",
+  "none sends no auth"
+ ],
+ "FR-042": [
+  "four modes times two fields"
+ ],
+ "FR-043": [
+  "a secret value never reaches",
+  "secret values never written",
+  "masks every encoding"
+ ],
+ "FR-044": [
+  "full flows against a fake server"
+ ],
+ "FR-045": [
+  "full flows against a fake server",
+  "JWT HS256",
+  "SigV4 get-vanilla",
+  "Digest RFC"
+ ],
+ "FR-046": [
+  "type1 and type3",
+  "OAuth1 signature",
+  "Hawk, WSSE"
+ ],
+ "FR-050": [
+  "verify default fails readably",
+  "client certificate, CA and body files"
+ ],
+ "FR-051": [
+  "verify default fails readably",
+  "client certificate, CA and body files"
+ ],
+ "FR-052": {
+  "open": "certificate auto, http notice and status line have no automated test"
+ },
+ "FR-053": [
+  "verify default fails readably",
+  "client certificate, CA and body files"
+ ],
+ "FR-054": [
+  "verify default fails readably",
+  "client certificate, CA and body files"
+ ],
+ "FR-055": {
+  "open": "VS Code http.proxy following was measured in spike S1 but has no automated test"
+ },
+ "FR-056": [
+  "http proxy sees absolute URI"
+ ],
+ "FR-057": [
+  "verify default fails readably",
+  "client certificate, CA and body files"
+ ],
+ "FR-060": [
+  "sends GET with body"
+ ],
+ "FR-061": [
+  "params, disabled params"
+ ],
+ "FR-062": [
+  "stores, sends by host"
+ ],
+ "FR-063": [
+  "sends GET with body"
+ ],
+ "FR-064": {
+  "open": "output channel, SSE panel and WebSocket panel behaviour have no automated test"
+ },
+ "FR-065": [
+  "sends GET with body"
+ ],
+ "FR-066": {
+  "open": "output channel, SSE panel and WebSocket panel behaviour have no automated test"
+ },
+ "FR-067": [
+  "websocket text, binary"
+ ],
+ "FR-068": [
+  "h2 over TLS with ALPN"
+ ],
+ "FR-069": [
+  "cross-origin redirect drops"
+ ],
+ "FR-070": {
+  "open": "response view colours, search, copy buttons have no automated test"
+ },
+ "FR-071": {
+  "open": "response view colours, search, copy buttons have no automated test"
+ },
+ "FR-072": {
+  "open": "raw request view is not compared with captured bytes"
+ },
+ "FR-073": {
+  "open": "response view colours, search, copy buttons have no automated test"
+ },
+ "FR-074": [
+  "truncates over the cap"
+ ],
+ "FR-075": {
+  "open": "response filter, timeline, compare and save-example UI have no automated test"
+ },
+ "FR-076": {
+  "open": "response filter, timeline, compare and save-example UI have no automated test"
+ },
+ "FR-077": {
+  "open": "response filter, timeline, compare and save-example UI have no automated test"
+ },
+ "FR-078": {
+  "open": "response filter, timeline, compare and save-example UI have no automated test"
+ },
+ "FR-079": [
+  "stores, sends by host"
+ ],
+ "FR-080": [
+  "the real webview loads"
+ ],
+ "FR-081": [
+  "redaction"
+ ],
+ "FR-082": [
+  "labels what a Windows shell"
+ ],
+ "FR-083": [
+  "cases match the sender"
+ ],
+ "FR-084": [
+  "cases match the sender"
+ ],
+ "FR-085": [
+  "CLI send prints the status",
+  "one-shot send with parameters",
+  "puts typed catalog parameters"
+ ],
+ "FR-086": [
+  "every target emits"
+ ],
+ "FR-087": [
+  "shell script export"
+ ],
+ "FR-088": {
+  "open": "Copy as curl on a tree item has no automated test"
+ },
+ "FR-090": [
+  "reasons"
+ ],
+ "FR-091": {
+  "open": "scenario line in the editor has no automated test"
+ },
+ "FR-092": [
+  "evaluate, extract"
+ ],
+ "FR-093": {
+  "open": "runner section filter, stop and environment lock have no automated test"
+ },
+ "FR-094": {
+  "open": "history restore has no automated test"
+ },
+ "FR-095": {
+  "open": "last result display has no automated test"
+ },
+ "FR-096": [
+  "table, svg chart, docs, data files"
+ ],
+ "FR-097": [
+  "runs project, folder, request in order",
+  "kills infinite loop",
+  "escapes are unreachable"
+ ],
+ "FR-098": [
+  "evaluate, extract"
+ ],
+ "FR-099": {
+  "open": "Test Explorer has no automated test"
+ },
+ "FR-100": [
+  "maps tree, auth, bodies",
+  "export re-imports equal"
+ ],
+ "FR-101": [
+  "browser style"
+ ],
+ "FR-102": [
+  "insomnia, har"
+ ],
+ "FR-103": [
+  "maps tree, auth, bodies",
+  "export re-imports equal"
+ ],
+ "FR-104": [
+  "maps tree, auth, bodies",
+  "export re-imports equal"
+ ],
+ "FR-105": [
+  "insomnia, har"
+ ],
+ "FR-106": [
+  "insomnia, har"
+ ],
+ "FR-110": {
+  "open": "checked by hand in the browser harness (axe, 400/800/1400 px, keyboard); not in CI"
+ },
+ "FR-111": {
+  "open": "checked by hand in the browser harness (axe, 400/800/1400 px, keyboard); not in CI"
+ },
+ "FR-112": {
+  "open": "empty states and first-open control count were checked by hand in the harness"
+ },
+ "FR-113": {
+  "open": "empty states and first-open control count were checked by hand in the harness"
+ },
+ "FR-114": [
+  "activates and registers every command"
+ ],
+ "FR-115": [
+  "no innerHTML or eval"
+ ],
+ "FR-116": {
+  "open": "untrusted workspace behaviour has no automated test"
+ },
+ "FR-117": [
+  "client certificate, CA and body files"
+ ],
+ "FR-118": [
+  "sample request and folder page"
+ ],
+ "FR-119": [
+  "settings section stays small"
+ ],
+ "FR-120": [
+  "no telemetry or outbound"
+ ],
+ "FR-121": [
+  "client certificate, CA and body files"
+ ],
+ "FR-122": {
+  "open": "activation time and chunk size are not checked in CI"
+ },
+ "FR-123": {
+  "open": "Open VSX and NOTICE publishing are not done"
+ },
+ "FR-124": {
+  "open": "docs links are not checked"
+ },
+ "FR-125": [
+  "narrow rule",
+  "response layout commands"
+ ],
+ "FR-126": [
+  "JSON Schema assertion"
+ ],
+ "FR-127": [
+  "unsupported pm call",
+  "sets variable, header"
+ ],
+ "FR-130": [
+  "graphql introspection and completion",
+  "offers the fields"
+ ],
+ "FR-131": [
+  "unary, server streaming"
+ ],
+ "FR-132": [
+  "socket.io emit"
+ ],
+ "FR-133": [
+  "publish/subscribe at QoS"
+ ],
+ "FR-134": [
+  "insomnia, har"
+ ],
+ "FR-135": [
+  "mcp over stdio"
+ ],
+ "FR-136": [
+  "mock matches saved"
+ ],
+ "FR-137": [
+  "CLI send prints"
+ ],
+ "FR-138": [
+  "load test respects"
+ ],
+ "FR-139": [
+  "webhook logs"
+ ],
+ "FR-140": [
+  "unix socket"
+ ],
+ "FR-141": [
+  "secrets go on stdin config",
+  "answers a Negotiate"
+ ],
+ "FR-142": {
+  "open": "AI assistant not built (skipped on request)"
+ },
+ "FR-143": {
+  "open": "external secret command has no automated test"
+ },
+ "FR-144": [
+  "snapshot diff"
+ ],
+ "FR-145": [
+  "loads a real multi-file package",
+  "refuses packages"
+ ],
+ "FR-146": [
+  "table, svg chart"
+ ],
+ "FR-147": [
+  "table, svg chart, docs"
+ ],
+ "FR-148": [
+  "openapi sync"
+ ],
+ "FR-149": [
+  "reports missing, dynamic"
+ ],
+ "FR-150": [
+  "trpc batch"
+ ]
+}

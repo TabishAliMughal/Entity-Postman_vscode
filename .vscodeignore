@@ -16,3 +16,4 @@ CLAUDE.md
 .gitignore
 package-lock.json
 *.vsix
+.github/**

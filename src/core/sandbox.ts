@@ -1,4 +1,6 @@
 import { getQuickJS, type QuickJSContext } from 'quickjs-emscripten';
+import type { PackageSet } from './packages';
+import type { Scripts } from './types';
 
 export interface ScriptInput {
   code: string;
@@ -6,7 +8,7 @@ export interface ScriptInput {
   request?: { method: string; url: string; headers: [string, string][]; body?: string };
   response?: { code: number; status: string; headers: [string, string][]; body: string; responseTime: number };
   cookies?: Record<string, string>; iterationData?: Record<string, string>; info?: { requestName?: string; iteration?: number };
-  timeoutMs?: number; memoryBytes?: number;
+  timeoutMs?: number; memoryBytes?: number; packages?: PackageSet;
 }
 export interface ScriptResult {
   ok: boolean; error?: string; line?: number;
@@ -16,7 +18,7 @@ export interface ScriptResult {
 }
 
 // Every pm.* member implemented below; anything else throws "pm.X is not supported" (FR-127).
-export const SUPPORTED_PM = ['pm.test', 'pm.expect', 'pm.response.json', 'pm.response.text', 'pm.response.code', 'pm.response.status', 'pm.response.headers.get', 'pm.response.responseTime', 'pm.response.to.have.status', 'pm.environment.get/set/unset', 'pm.variables.get/set/unset', 'pm.globals.get/set/unset', 'pm.collectionVariables.get/set/unset', 'pm.request.url/method/headers.add/upsert/get', 'pm.cookies.get', 'pm.iterationData.get', 'pm.execution.setNextRequest', 'pm.info.requestName/iteration'];
+export const SUPPORTED_PM = ['pm.test', 'pm.expect', 'pm.response.json', 'pm.response.text', 'pm.response.code', 'pm.response.status', 'pm.response.headers.get', 'pm.response.responseTime', 'pm.response.to.have.status', 'pm.environment.get/set/unset', 'pm.variables.get/set/unset', 'pm.globals.get/set/unset', 'pm.collectionVariables.get/set/unset', 'pm.request.url/method/headers.add/upsert/get', 'pm.cookies.get', 'pm.iterationData.get', 'pm.execution.setNextRequest', 'pm.info.requestName/iteration', 'require (allow-listed packages)'];
 
 const PRELUDE = `
 var __state = JSON.parse(__input);
@@ -68,6 +70,19 @@ var pm = {
 };
 pm = new Proxy(pm, { get: function(t, k){ if (!(k in t)) throw new Error('pm.' + String(k) + ' is not supported (see the supported pm.* list)'); return t[k]; } });
 pm.sendRequest = function(){ throw new Error('pm.sendRequest is not supported (see the supported pm.* list)'); };
+var __mods = {}, __cache = {}, global = globalThis;
+function __load(id, deps) {
+  if (__cache[id]) return __cache[id].exports;
+  if (!__mods[id]) throw new Error('package file failed to load: ' + id);
+  var m = __cache[id] = { exports: {} };
+  __mods[id].call(m.exports, m, m.exports, function(spec){ if (spec === 'process' || spec === 'node:process') return { env: {} }; if (spec === 'buffer' || spec === 'node:buffer') return {}; if (!(spec in deps[id])) throw new Error('require("' + spec + '") is not available in the sandbox'); return __load(deps[id][spec], deps); });
+  return m.exports;
+}
+function require(name) {
+  var p = __state.packages;
+  if (!p || !Object.prototype.hasOwnProperty.call(p.entries, name)) throw new Error('require("' + name + '") is not allowed (add it to the entityApi.scriptPackages setting)');
+  return __load(p.entries[name], p.deps);
+}
 `;
 const EPILOGUE = `JSON.stringify({ tests: __tests, vars: __state.vars, headers: __hdrs, logs: __logs, next: __next === undefined ? null : __next })`;
 
@@ -80,9 +95,11 @@ export async function runScript(inp: ScriptInput): Promise<ScriptResult> {
   const empty = { environment: {}, variables: {}, globals: {}, collection: {}, ...(inp.vars ?? {}) };
   const res: ScriptResult = { ok: true, tests: [], vars: empty as ScriptResult["vars"], requestHeaders: inp.request?.headers ?? [], console: [] };
   try {
-    const input = JSON.stringify({ vars: empty, request: inp.request, response: inp.response, cookies: inp.cookies, iterationData: inp.iterationData, info: inp.info });
+    const pk = inp.packages && { entries: inp.packages.entries, deps: Object.fromEntries(Object.entries(inp.packages.modules).map(([k, m]) => [k, m.deps])) };
+    const input = JSON.stringify({ vars: empty, request: inp.request, response: inp.response, cookies: inp.cookies, iterationData: inp.iterationData, info: inp.info, packages: pk });
     const s = vm.newString(input); vm.setProp(vm.global, '__input', s); s.dispose();
     const pre = vm.evalCode(PRELUDE, 'prelude.js'); if (pre.error) { const e = vm.dump(pre.error); pre.error.dispose(); throw new Error(`sandbox init failed: ${JSON.stringify(e)}`); } pre.value.dispose();
+    for (const [id, m] of Object.entries(inp.packages?.modules ?? {})) { const def = vm.evalCode(`__mods[${JSON.stringify(id)}] = function(module, exports, require){ var process = { env: {} };\n${m.code}\n};`, id); if (def.error) def.error.dispose(); else def.value.dispose(); }
     const run = vm.evalCode(inp.code, 'script.js');
     const out = vm.evalCode(EPILOGUE, 'epilogue.js');
     if (!out.error) { const j = JSON.parse(vm.getString(out.value)); res.tests = j.tests; res.vars = j.vars; res.requestHeaders = j.headers; res.console = j.logs; res.nextRequest = j.next; out.value.dispose(); } else out.error.dispose();
@@ -94,4 +111,17 @@ export async function runScript(inp: ScriptInput): Promise<ScriptResult> {
   } catch (e) { res.ok = false; res.error = (e as Error).message; }
   finally { try { vm.dispose(); rt.dispose(); } catch { /* disposing after a limit kill may throw */ } }
   return res;
+}
+
+// Project, folder and request scripts of one phase run in that order, each seeing what the previous one set (FR-097).
+export function scriptChain(phase: 'preRequest' | 'postResponse', levels: (object | undefined)[]): string[] {
+  return levels.flatMap((l) => { const s = (l as { scripts?: Scripts } | undefined)?.scripts; return s?.enabled && s[phase] ? [s[phase]!] : []; });
+}
+export async function runScripts(codes: string[], inp: Omit<ScriptInput, 'code'>): Promise<ScriptResult | undefined> {
+  let out: ScriptResult | undefined;
+  for (const code of codes) {
+    const r = await runScript({ ...inp, code, vars: out?.vars ?? inp.vars, request: inp.request && { ...inp.request, headers: out?.requestHeaders ?? inp.request.headers } });
+    out = out ? { ...r, ok: out.ok && r.ok, error: out.error ?? r.error, line: out.error ? out.line : r.line, tests: [...out.tests, ...r.tests], console: [...out.console, ...r.console] } : r;
+  }
+  return out;
 }

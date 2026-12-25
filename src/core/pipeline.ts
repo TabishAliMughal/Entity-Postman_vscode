@@ -6,7 +6,7 @@ export interface PipelineInput {
   request: RequestFile; folders: FolderFile[]; scopes: Scopes; baseUrl?: string; baseUrlOverride?: string;
   correlationHeader?: string; defaults?: { timeoutSeconds: number }; env?: NodeJS.ProcessEnv;
   secrets?: (name: string) => string | undefined; ref?: import('./vars').RefFn;
-  identities?: Record<string, { id?: string; secret?: string }>;
+  identities?: Record<string, { id?: string; secret?: string }>; prompts?: Record<string, string>;
 }
 export interface PipelineOutput { wire: WireRequest; missing: string[]; cycle?: string[]; correlationId?: string; generated: { name: string; value: string; locked: true }[]; inheritedAuth?: { from: string; auth: Auth }; skip?: string }
 
@@ -30,7 +30,7 @@ export function buildQuery(url: string, params: KV[]): string {
 export function buildWire(i: PipelineInput): PipelineOutput {
   const r = i.request; const missing: string[] = []; let cycle: string[] | undefined;
   const cache = new Map<string, string>();
-  const R = (s: string) => { const x = resolve(s, i.scopes, { env: i.env, cache, ref: i.ref }); missing.push(...x.missing); cycle ??= x.cycle; return x.text; };
+  const R = (s: string) => { const x = resolve(s, i.scopes, { env: i.env, cache, ref: i.ref, prompts: i.prompts }); missing.push(...x.missing); cycle ??= x.cycle; return x.text; };
 
   // inheritance: headers from folders (outer to inner) then request; auth from nearest non-inherit
   const hdrs: KV[] = []; let auth: Auth | undefined = r.auth; let from = 'request';
@@ -57,7 +57,7 @@ export function buildWire(i: PipelineInput): PipelineOutput {
     if (b.mode === 'form') { body = Buffer.from(on(b.form).map((p) => `${encodeURIComponent(R(p.name))}=${encodeURIComponent(R(p.value))}`).join('&')); gen('Content-Type', 'application/x-www-form-urlencoded'); }
     else if (b.mode === 'graphql') {
       let vars: unknown; try { vars = b.variables ? JSON.parse(R(b.variables)) : undefined; } catch { vars = undefined; }
-      body = Buffer.from(JSON.stringify({ query: R(b.query ?? ''), variables: vars })); gen('Content-Type', 'application/json');
+      body = Buffer.from(JSON.stringify({ query: R(b.query ?? ''), variables: vars, operationName: b.operationName || undefined })); gen('Content-Type', 'application/json');
     } else if (b.mode === 'multipart' || b.mode === 'binary') { /* file bodies are read by the host layer */ }
     else { body = Buffer.from(R(b.text ?? '')); gen('Content-Type', ({ json: 'application/json', xml: 'application/xml', html: 'text/html', javascript: 'application/javascript', text: 'text/plain' } as Record<string, string>)[b.mode]); }
   }

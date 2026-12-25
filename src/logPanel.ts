@@ -3,7 +3,7 @@ import { uuid } from './core/util';
 
 export interface LogEntry { dir: 'in' | 'out' | 'info' | 'error'; text: string; at?: number; label?: string }
 export interface RunRowMsg { iter: number; name: string; status: string; reason: string; httpStatus?: number; ms?: number }
-export interface LogOpts { title: string; mode: 'log' | 'run'; onSend?: (text: string) => void; sendHint?: string; onStop?: () => void }
+export interface LogOpts { title: string; mode: 'log' | 'run'; onSend?: (text: string) => void; sendHint?: string; onStop?: () => void; clean?: (text: string) => string }
 
 // One webview used for protocol message logs (FR-067, 131-133) and the live data-file run table (FR-096).
 export class LogPanel {
@@ -19,7 +19,7 @@ export class LogPanel {
     this.p.onDidDispose(() => { this.closed = true; this.onClose?.(); });
   }
   private post(m: unknown) { if (this.closed) return; if (this.ready) void this.p.webview.postMessage(m); else this.queue.push(m); }
-  add(e: LogEntry) { this.post({ type: 'entry', e: { at: Date.now(), ...e } }); }
+  add(e: LogEntry) { this.post({ type: 'entry', e: { at: Date.now(), ...e, text: this.o.clean?.(e.text) ?? e.text } }); }
   row(r: RunRowMsg) { this.post({ type: 'row', r }); }
   status(text: string) { this.post({ type: 'status', text }); }
   reveal() { this.p.reveal(undefined, true); }
