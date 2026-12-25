@@ -27,6 +27,7 @@ export function toCurl(r: WireRequest, o: CurlOptions = {}): string {
   if (!r.verifyTls) p.push('-k');
   p.push(`--max-time ${Math.ceil(r.timeoutMs / 1000)}`);
   p.push('--compressed');
+  if (r.headers.some(([n, v]) => /^accept$/i.test(n) && v.includes('text/event-stream'))) p.push('-N');
   for (const [n, v0] of r.headers) {
     const v = o.redact ? o.redact(n, v0) : v0;
     if (windows && /[^\x00-\x7f]/.test(v)) o.note?.push(`header ${n} has non-ASCII text that this shell cannot pass reliably`);

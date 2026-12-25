@@ -1,6 +1,6 @@
 # Entity API Client
 
-An API client for VS Code. Requests are plain JSON files in `.entity/postman/` inside your project, so git shares them. Every request shows its curl command (redacted by default). No account, no telemetry. Imports Postman, OpenAPI, Insomnia, HAR, `.http`, WSDL, Bruno, Thunder Client and Hoppscotch.
+An API client for VS Code. Requests are plain JSON files in `.entity/postman/` inside your project, so git shares them. Every request shows its curl command (redacted by default). No account, no telemetry. Not affiliated with Postman, Inc. Imports Postman, OpenAPI, Insomnia, HAR, `.http`, WSDL, Bruno, Thunder Client and Hoppscotch.
 
 ## Features
 
@@ -15,7 +15,7 @@ An API client for VS Code. Requests are plain JSON files in `.entity/postman/` i
 - **Servers**: local mock from saved examples, webhook listener (both 127.0.0.1, started on demand).
 - **Code generation** for ten languages and shell-script export; documentation export (HTML/Markdown); OpenAPI sync that keeps your edits.
 
-Docs: `docs/usage.md`, `docs/security.md`, `docs/migration.md`, `docs/pm-supported.md`, and `docs/implementation-status.md` (what is and is not built).
+Docs: [usage](docs/usage.md), [storage format](docs/storage-format.md), [security notes](docs/security.md), [migration from Postman and Thunder Client](docs/migration.md), [supported `pm.*` calls](docs/pm-supported.md) and [what is and is not built](docs/implementation-status.md).
 
 ## Install
 

@@ -113,10 +113,7 @@ export async function runScript(inp: ScriptInput): Promise<ScriptResult> {
   return res;
 }
 
-// Project, folder and request scripts of one phase run in that order, each seeing what the previous one set (FR-097).
-export function scriptChain(phase: 'preRequest' | 'postResponse', levels: (object | undefined)[]): string[] {
-  return levels.flatMap((l) => { const s = (l as { scripts?: Scripts } | undefined)?.scripts; return s?.enabled && s[phase] ? [s[phase]!] : []; });
-}
+export { scriptChain } from './scripts';
 export async function runScripts(codes: string[], inp: Omit<ScriptInput, 'code'>): Promise<ScriptResult | undefined> {
   let out: ScriptResult | undefined;
   for (const code of codes) {

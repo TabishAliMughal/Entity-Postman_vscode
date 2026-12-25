@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../..');
 const json = <T>(f: string) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')) as T;
 const matrix = json<Record<string, string[] | { open: string }>>('test/coverage.json');
 const parity = json<Record<string, string[]>>('test/parity.json');
-const sources = ['test/unit', 'test/integration/suite'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f !== 'coverage.test.ts').map((f) => fs.readFileSync(path.join(root, d, f), 'utf8'))).join('\n');
+const sources = ['test/unit', 'test/integration/suite', 'test/integration/driver'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f !== 'coverage.test.ts').map((f) => fs.readFileSync(path.join(root, d, f), 'utf8'))).join('\n');
 
 describe('requirement coverage', () => {
   it('lists all 136 requirements and all 38 parity items', () => {

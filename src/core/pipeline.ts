@@ -67,7 +67,7 @@ export function buildWire(i: PipelineInput): PipelineOutput {
   const wrong = () => `wrong-${uuid().slice(0, 8)}`; // never reuses the real secret (FR-041)
   if (auth && at.mode !== 'none') {
     let a: Auth = { ...auth };
-    if (at.mode === 'alternate' && i.identities?.[at.identity ?? '']) { const idn = i.identities[at.identity ?? '']; a = { ...a, id: idn.id ?? a.id, secret: idn.secret ?? a.secret, token: idn.secret ?? a.token, value: idn.secret ?? a.value }; }
+    if (at.mode === 'alternate' && i.identities?.[at.identity ?? '']) { const idn = i.identities[at.identity ?? '']; a = { ...a, id: idn.id ?? a.id, secret: idn.secret ?? a.secret, token: idn.secret ?? a.token, value: idn.secret ?? a.value, username: idn.id ?? a.username, password: idn.secret ?? a.password }; }
     const secretOf = (v: unknown) => (at.mode === 'wrong' ? wrong() : sec(v));
     if (a.type === 'bearer') gen('Authorization', `${a.prefix ?? 'Bearer'} ${secretOf(a.token)}`);
     else if (a.type === 'basic') gen('Authorization', `Basic ${Buffer.from(`${R(String(a.username ?? ''))}:${secretOf(a.password)}`).toString('base64')}`);
@@ -84,7 +84,7 @@ export function buildWire(i: PipelineInput): PipelineOutput {
   if (ch && !has(ch)) { correlationId = uuid(); gen(ch, correlationId); } else if (ch) correlationId = headers.find(([k]) => k.toLowerCase() === ch.toLowerCase())?.[1];
 
   let skip: string | undefined;
-  for (const s of r.skipIf ?? []) {
+  for (const s of Array.isArray(r.skipIf) ? r.skipIf : []) {
     if (s.when === 'schemeIs' && url.startsWith(`${s.value}:`)) skip = s.reason;
     if (s.when === 'varMissing' && missing.includes(s.value)) skip = s.reason;
   }

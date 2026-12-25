@@ -31,7 +31,7 @@ function sendH2(cur: WireRequest, signal: AbortSignal | undefined, cap: number, 
     const rq = client.request(hdrs); const chunks: Buffer[] = []; let size = 0; let truncated = false; let resHeaders: http2.IncomingHttpHeaders = {}; let tFirst = 0;
     rq.on('close', () => { if (!resHeaders[':status'] && u.protocol === 'https:') { client.destroy(); end('fallback'); } }); rq.on('response', (h) => { resHeaders = h; tFirst = Date.now() - t0; }); rq.on('data', (c: Buffer) => { if (size < cap) chunks.push(c.subarray(0, cap - size)); size += c.length; if (size > cap) truncated = true; });
     rq.on('error', (e) => end(u.protocol === 'https:' && !resHeaders[':status'] ? 'fallback' : err(e.message)));
-    rq.on('end', () => { if (!resHeaders[':status'] && u.protocol === 'https:') { client.destroy(); return end('fallback'); } const headers: [string, string][] = Object.entries(resHeaders).filter(([k]) => !k.startsWith(':')).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x] as [string, string]) : [[k, String(v)] as [string, string]])); client.close(); const total = Date.now() - t0; end({ status: Number(resHeaders[':status'] ?? 0), statusText: '', headers, body: Buffer.concat(chunks), truncated, timeMs: total, protocol: 'HTTP/2', remoteIp: client.socket?.remoteAddress, timings: { firstByteMs: tFirst, totalMs: total } }); });
+    rq.on('end', () => { if (!resHeaders[':status'] && u.protocol === 'https:') { client.destroy(); return end('fallback'); } const headers: [string, string][] = Object.entries(resHeaders).filter(([k]) => !k.startsWith(':')).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x] as [string, string]) : [[k, String(v)] as [string, string]])); client.close(); const total = Date.now() - t0; end({ status: Number(resHeaders[':status'] ?? 0), statusText: '', headers, body: Buffer.concat(chunks), truncated, timeMs: total, protocol: 'HTTP/2', remoteIp: client.socket?.remoteAddress, timings: { firstByteMs: tFirst, totalMs: total }, rawRequest: Object.entries(hdrs).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n' + (cur.body?.toString('utf8') ?? '') }); });
     if (cur.body) rq.write(cur.body); rq.end();
   });
 }
@@ -51,10 +51,11 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
     const flat: string[] = hs.flatMap(([k, v]) => [k, v]);
     const proxyUrl = cur.proxy && !bypassProxy(u.hostname, cur.proxy.noProxy) ? new URL(cur.proxy.url) : undefined;
     const pAuth = cur.proxy?.username ? `Basic ${Buffer.from(`${cur.proxy.username}:${cur.proxy.password ?? ''}`).toString('base64')}` : undefined;
-    const tl = cur.tls ?? {}; let tConn = 0; let tTls = 0; let tFirst = 0; let remoteIp: string | undefined; let certInfo: WireResponse['cert']; let tlsProto: string | undefined;
+    const tl = cur.tls ?? {}; const h0 = performance.now(); let tDns: number | undefined; let tConn: number | undefined; let tTls: number | undefined; let tFirst = 0; let remoteIp: string | undefined; let certInfo: WireResponse['cert']; let tlsProto: string | undefined;
 
     const finish = (res: http.IncomingMessage) => {
-      tFirst = Date.now() - t0;
+      tFirst = performance.now();
+      const head = (r as unknown as { _header?: string })._header ?? ''; // the exact header bytes Node wrote
       const chunks: Buffer[] = []; let size = 0; let truncated = false;
       res.on('data', (c: Buffer) => { if (size < capBytes) chunks.push(c.subarray(0, capBytes - size)); size += c.length; if (size > capBytes) truncated = true; });
       res.on('error', (e) => resolve(fail(e.message)));
@@ -68,8 +69,10 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
           const hh = cur.headers.filter(([k]) => !(cross && !cur.keepAuth && /^(authorization|cookie)$/i.test(k)) && !(toGet && /^content-(type|length)$/i.test(k)));
           return resolve(hop({ ...cur, url: next, method: toGet ? 'GET' : cur.method, body: toGet ? undefined : cur.body, headers: hh }, left - 1).then((x) => ({ ...x, timeMs: Date.now() - t0 })));
         }
+        // five consecutive phases of the last hop; they add up to totalMs (FR-076)
+        const end = performance.now(); const dns = tDns ?? h0; const conn = tConn ?? dns; const sec = tTls ?? conn; const ms = (a: number, b: number) => Math.round((b - a) * 10) / 10;
         const total = Date.now() - t0;
-        resolve({ status, statusText: res.statusMessage ?? '', headers, body: Buffer.concat(chunks), truncated, timeMs: total, remoteIp, protocol: `HTTP/${res.httpVersion}${tlsProto ? ` ${tlsProto}` : ''}`, cert: certInfo, proxyUsed: proxyUrl?.origin, timings: { connectMs: tConn, tlsMs: tTls, firstByteMs: tFirst, totalMs: total } });
+        resolve({ rawRequest: head + (cur.body?.toString('utf8') ?? ''), status, statusText: res.statusMessage ?? '', headers, body: Buffer.concat(chunks), truncated, timeMs: total, remoteIp, protocol: `HTTP/${res.httpVersion}${tlsProto ? ` ${tlsProto}` : ''}`, cert: certInfo, proxyUsed: proxyUrl?.origin, timings: { dnsMs: ms(h0, dns), connectMs: ms(dns, conn), tlsMs: ms(conn, sec), firstByteMs: ms(sec, tFirst), downloadMs: ms(tFirst, end), totalMs: ms(h0, end) } });
       });
     };
     const tlsOpts: tls.ConnectionOptions = { rejectUnauthorized: cur.verifyTls, ca: tl.ca, cert: tl.cert, key: tl.key, pfx: tl.pfx, passphrase: tl.passphrase, minVersion: tl.minVersion, maxVersion: tl.maxVersion, ciphers: tl.ciphers };
@@ -79,9 +82,9 @@ export function send(req: WireRequest, signal?: AbortSignal, capBytes = 5 * 1024
     const start = (opts: https.RequestOptions, lib: typeof http | typeof https) => {
       try { r = lib.request(opts, finish); } catch (e) { return resolve(fail((e as Error).message)); }
       r.on('socket', (s) => {
-        const tc = Date.now();
-        s.on('connect', () => { tConn = Date.now() - t0; });
-        s.on('secureConnect', () => { tTls = Date.now() - tc; const ts = s as tls.TLSSocket; tlsProto = ts.getProtocol() ?? undefined; const c = ts.getPeerCertificate(); if (c?.subject) certInfo = { subject: String(c.subject.CN ?? JSON.stringify(c.subject)), validTo: c.valid_to }; });
+        s.on('lookup', () => { tDns = performance.now(); });
+        s.on('connect', () => { tConn = performance.now(); });
+        s.on('secureConnect', () => { tTls = performance.now(); const ts = s as tls.TLSSocket; tlsProto = ts.getProtocol() ?? undefined; const c = ts.getPeerCertificate(); if (c?.subject) certInfo = { subject: String(c.subject.CN ?? JSON.stringify(c.subject)), validTo: c.valid_to }; });
         s.on('connect', () => { remoteIp = (s as net.Socket).remoteAddress; });
         if (!remoteIp) remoteIp = (s as net.Socket).remoteAddress;
       });

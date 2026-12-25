@@ -77,6 +77,9 @@
   function lines(list) { return (list || []).map((h) => (h.enabled === false ? '# ' : '') + h.name + ': ' + h.value).join('\n'); }
   function parseLines(t) { return t.split('\n').filter((l) => l.trim()).map((l) => { const off = l.startsWith('# '); const s = off ? l.slice(2) : l; const i = s.indexOf(':'); return { name: (i < 0 ? s : s.slice(0, i)).trim(), value: i < 0 ? '' : s.slice(i + 1).trim(), enabled: !off }; }); }
   let tab = st.tab || 'Headers';
+  const uncomment = (s) => s.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || '');
+  // shown indented when it is valid and has no comments to lose; the file changes only if the user edits
+  const pretty = (b) => { if (b.mode === 'json') { try { return JSON.stringify(JSON.parse(b.text), null, 2); } catch (e) { /* as typed */ } } return b.text || ''; };
   // ARIA tab pattern: one tab stop, arrows move between tabs.
   function tabBar(bar, names, current, choose) {
     bar.textContent = ''; bar.setAttribute('role', 'tablist');
@@ -121,7 +124,8 @@
         p.append(q, area(b.variables || '', (v) => (b.variables = v), 'variables (JSON)'), el('div', { className: 'row' }, on), el('button', { textContent: 'Fetch schema (enables field completion)', onclick: () => vscode.postMessage({ type: 'introspect', request: req }) }));
       }
       else if (b.mode !== 'none') {
-        const bad = el('div', { className: 'warn' }); const t = area(b.text || '', (v) => { b.text = v; if (b.mode === 'json') { try { JSON.parse(v); bad.textContent = ''; } catch (e) { bad.textContent = 'Invalid JSON: ' + e.message + ' (still sendable)'; } } });
+        const bad = el('div', { className: 'warn' }); const check = (v) => { if (b.mode !== 'json' || !v.trim()) return (bad.textContent = ''); try { JSON.parse(uncomment(v)); bad.textContent = ''; } catch (e) { bad.textContent = 'Invalid JSON: ' + e.message + ' (still sendable)'; } };
+        const t = area(pretty(b), (v) => { b.text = v; check(v); }); check(t.value);
         p.append(t, bad);
         if (b.mode === 'json') p.append(el('button', { textContent: 'Format JSON', onclick: () => { try { b.text = JSON.stringify(JSON.parse(b.text), null, 2); renderPane(); changed(); } catch (e) { bad.textContent = 'Invalid JSON: ' + e.message; } } }));
       }
@@ -172,7 +176,11 @@
   }
   let lastGenerated = [], timer;
   function changed() { clearTimeout(timer); timer = setTimeout(() => vscode.postMessage({ type: 'update', request: req }), 150); }
-  $('method').addEventListener('change', () => { req.method = $('method').value; changed(); });
+  $('method').addEventListener('input', () => { req.method = $('method').value.trim().toUpperCase() || 'GET'; changed(); });
+  // a datalist only offers what matches the current text, so clear it while the user is choosing
+  $('method').addEventListener('focus', () => { $('method').placeholder = $('method').value; $('method').value = ''; });
+  $('method').addEventListener('blur', () => { if (!$('method').value) $('method').value = req.method; });
+  $('copyUrl').addEventListener('click', () => vscode.postMessage({ type: 'copy', what: 'url' }));
   $('url').addEventListener('input', () => { req.url = $('url').value; changed(); });
   $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSend(); });
   $('details').addEventListener('toggle', () => vscode.postMessage({ type: 'details', open: $('details').open }));
@@ -209,12 +217,15 @@
     responseStates(c, r); if (r.error) return;
     const bar = el('div', { className: 'tabs' }); tabBar(bar, ['Body', 'Headers', 'Preview', 'Hex', 'Table', 'Filter', 'Timeline', 'Raw request', 'Checks'], rtab, (t) => { rtab = t; renderResp(); });
     c.append(bar);
-    if (rtab === 'Body') { let t = r.body; if (r.pretty) { try { t = JSON.stringify(JSON.parse(r.body), null, 2); } catch (e) { /* keep raw */ } } c.append(el('pre', { textContent: t })); c.append(el('button', { textContent: 'Open in editor', onclick: () => vscode.postMessage({ type: 'openResponse' }) })); }
+    const copy = (what, label, text) => el('button', { textContent: label, onclick: () => vscode.postMessage({ type: 'copy', what, text }) });
+    if (rtab === 'Body') bodyView(c, r, copy);
     else if (rtab === 'Preview') {
-      if (r.image) c.append(el('img', { src: r.image, alt: 'Response image', style: 'max-width:100%' }));
-      else if (r.html) { const f = el('iframe', { sandbox: '', title: 'HTML preview (no scripts, no network)', style: 'width:100%;height:300px;border:1px solid var(--vscode-panel-border)' }); f.setAttribute('sandbox', ''); f.srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' + r.html; c.append(f); }
+      if (r.image) c.append(el('img', { src: r.image, alt: 'Response image', className: 'media' }));
+      else if (r.audio) c.append(el('audio', { src: r.audio, controls: true, className: 'media' }));
+      else if (r.pdf) c.append(el('button', { textContent: 'Open PDF in the system viewer', onclick: () => vscode.postMessage({ type: 'openPdf' }) }));
+      else if (r.html) { const f = el('iframe', { title: 'HTML preview (no scripts, no network)', className: 'preview' }); f.setAttribute('sandbox', ''); f.srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' + r.html; c.append(f); }
       else c.append(el('div', { textContent: 'No preview for this content type.' }));
-    } else if (rtab === 'Hex') c.append(el('pre', { textContent: r.hex || '' }));
+    } else if (rtab === 'Hex') c.append(el('pre', { textContent: r.hex || '' }), el('div', { textContent: 'Base64' + (r.size > 65536 ? ' (first 64 KB)' : '') }), el('pre', { textContent: r.base64 || '' }), copy('shown', 'Copy base64', r.base64));
     else if (rtab === 'Table') {
       if (!r.table) c.append(el('div', { textContent: 'The response is not a JSON array of objects.' }));
       else { const t = el('table'); const hr = el('tr'); r.table.columns.forEach((col, i) => { const th = el('th', { textContent: col, tabIndex: 0 }); th.onclick = th.onkeydown = (e) => { if (e.type === 'keydown' && e.key !== 'Enter') return; r.table.rows.sort((a, b) => (a[i] > b[i] ? 1 : a[i] < b[i] ? -1 : 0)); renderResp(); }; hr.append(th); }); t.append(hr);
@@ -222,12 +233,37 @@
         const num = r.table.columns.findIndex((_, i) => r.table.rows.every((row) => typeof row[i] === 'number'));
         if (num >= 0) { const max = Math.max(...r.table.rows.map((x) => x[num]), 1); const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '480'); svg.setAttribute('height', '120'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Bar chart of ' + r.table.columns[num]); const bw = 480 / Math.min(r.table.rows.length, 100); r.table.rows.slice(0, 100).forEach((row, i) => { const rc = document.createElementNS(NS, 'rect'); const h = (row[num] / max) * 110; rc.setAttribute('x', i * bw); rc.setAttribute('y', 120 - h); rc.setAttribute('width', Math.max(bw - 1, 1)); rc.setAttribute('height', h); rc.setAttribute('fill', 'currentColor'); svg.append(rc); }); c.append(svg); } }
     } else if (rtab === 'Filter') {
-      const i = el('input', { placeholder: '$.data[0].id (JSONPath, no code is evaluated)', value: r.filter || '' }); i.setAttribute('aria-label', 'JSONPath filter'); const out = el('pre', { textContent: r.filterResult || '' });
+      const i = el('input', { placeholder: '$.data[0].id or //item/@id (JSONPath or XPath, no code is evaluated)', value: r.filter || '' }); i.setAttribute('aria-label', 'JSONPath or XPath filter'); const out = el('pre', { textContent: r.filterResult || '' });
       i.oninput = () => vscode.postMessage({ type: 'filter', path: i.value }); r.filter = i.value; c.append(i, out); window.__filterOut = out;
-    } else if (rtab === 'Timeline') { const t = r.timeline || {}; c.append(el('pre', { textContent: ['Connect: ' + (t.connectMs ?? '-') + ' ms', 'TLS: ' + (t.tlsMs ?? '-') + ' ms', 'First byte: ' + (t.firstByteMs ?? '-') + ' ms', 'Total: ' + (t.totalMs ?? r.timeMs) + ' ms', 'Remote IP: ' + (t.remoteIp ?? '-'), 'Protocol: ' + (t.protocol ?? '-'), t.cert ? 'Certificate: ' + t.cert.subject + ' (expires ' + t.cert.validTo + ')' : '', t.certUsed ? 'Client certificate: ' + t.certUsed : '', t.proxy ? 'Proxy: ' + t.proxy : '', r.correlation ? 'Correlation id: ' + r.correlation : ''].filter(Boolean).join('\n') }));
-    } else if (rtab === 'Headers') c.append(el('pre', { textContent: r.headers.map((h) => h[0] + ': ' + h[1]).join('\n') }));
+    } else if (rtab === 'Timeline') { const t = r.timeline || {}; c.append(el('pre', { textContent: ['DNS: ' + (t.dnsMs ?? '-') + ' ms', 'Connect: ' + (t.connectMs ?? '-') + ' ms', 'TLS: ' + (t.tlsMs ?? '-') + ' ms', 'First byte: ' + (t.firstByteMs ?? '-') + ' ms', 'Download: ' + (t.downloadMs ?? '-') + ' ms', 'Total: ' + (t.totalMs ?? r.timeMs) + ' ms', 'Remote IP: ' + (t.remoteIp ?? '-'), 'Protocol: ' + (t.protocol ?? '-'), t.cert ? 'Certificate: ' + t.cert.subject + ' (expires ' + t.cert.validTo + ')' : '', t.certUsed ? 'Client certificate: ' + t.certUsed : '', t.proxy ? 'Proxy: ' + t.proxy : '', r.correlation ? 'Correlation id: ' + r.correlation : ''].filter(Boolean).join('\n') }));
+    } else if (rtab === 'Headers') c.append(el('pre', { textContent: r.headers.map((h) => h[0] + ': ' + h[1]).join('\n') }), copy('headers', 'Copy headers'));
     else if (rtab === 'Raw request') c.append(el('pre', { textContent: r.raw }));
     else c.append(el('pre', { textContent: (r.checks || []).map((k) => (k.ok ? 'PASS ' : 'FAIL ') + k.reason).join('\n') || 'No assertions.' }));
+  }
+
+  let rawBody = false, needle = '';
+  // XML and HTML one tag per line; a parser is not needed for reading
+  const indent = (s) => { let d = 0; return s.replace(/>\s*</g, '>\n<').split('\n').map((l) => { if (/^<\//.test(l)) d = Math.max(0, d - 1); const out = '  '.repeat(d) + l; if (/^<[^!?/][^>]*>$/.test(l) && !l.endsWith('/>') && !/^<(br|img|meta|link|input|hr)\b/i.test(l)) d++; return out; }).join('\n'); };
+  // tokens become spans with textContent only, so nothing in a response can turn into markup
+  function paint(pre, text, kind) {
+    const re = kind === 'json' ? /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/g : kind === 'markup' ? /(<\/?[\w:.-]*|\/?>)|("[^"]*")|(<!--[\s\S]*?-->)/g : null;
+    const cls = kind === 'json' ? ['tKey', 'tStr', 'tNum'] : ['tKey', 'tStr', 'tNum'];
+    const find = needle.toLowerCase(); let hits = 0;
+    const put = (parent, s) => { if (!find) return parent.append(s); const low = s.toLowerCase(); let at = 0; for (let i = low.indexOf(find); i >= 0; i = low.indexOf(find, at)) { parent.append(s.slice(at, i), el('mark', { textContent: s.slice(i, i + find.length) })); hits++; at = i + find.length; } parent.append(s.slice(at)); };
+    let last = 0;
+    if (re && text.length < 200000) for (let m = re.exec(text); m; m = re.exec(text)) { put(pre, text.slice(last, m.index)); const span = el('span', { className: cls[m[1] ? 0 : m[2] ? 1 : 2] }); put(span, m[0]); pre.append(span); last = re.lastIndex; }
+    put(pre, text.slice(last)); return hits;
+  }
+  function bodyView(c, r, copy) {
+    let text = r.body, kind = r.pretty ? 'json' : r.xml || r.html ? 'markup' : '';
+    if (!rawBody) { if (kind === 'json') { try { text = JSON.stringify(JSON.parse(r.body), null, 2); } catch (e) { /* keep raw */ } } else if (kind === 'markup') text = indent(r.body); } else kind = '';
+    const pre = el('pre'), count = el('span'); count.setAttribute('role', 'status');
+    const find = el('input', { value: needle, placeholder: 'Search in body' }); find.setAttribute('aria-label', 'Search in body');
+    const show = () => { pre.textContent = ''; const n = paint(pre, text, kind); count.textContent = needle ? n + ' found' : ''; const first = pre.querySelector('mark'); if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' }); };
+    find.oninput = () => { needle = find.value; show(); };
+    const raw = el('button', { textContent: rawBody ? 'Pretty' : 'Raw', onclick: () => { rawBody = !rawBody; renderResp(); } });
+    c.append(el('div', { className: 'row' }, raw, find, count, el('button', { textContent: 'Copy', onclick: () => vscode.postMessage({ type: 'copy', what: 'shown', text }) }), el('button', { textContent: 'Open in editor', onclick: () => vscode.postMessage({ type: 'openResponse' }) }), el('button', { textContent: 'Save to file', onclick: () => vscode.postMessage({ type: 'saveResponse' }) })), pre);
+    show();
   }
 
   // `{{` completion and hover for every text field (FR-032); secrets only ever arrive masked from the host.
@@ -253,7 +289,7 @@
   addEventListener('message', (ev) => {
     const m = ev.data;
     if (m.type === 'vars') { varList = m.vars; return; }
-    if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; $('details').open = !!m.details; lastShown = m.last; renderDesc(); renderScenario(m.last); if (![...$('method').options].some((o) => o.value === req.method)) $('method').append(el('option', { value: req.method, textContent: req.method })), ($('method').value = req.method); $('shell').value = m.shell; $('title').textContent = req.name; renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
+    if (m.type === 'init') { req = m.request; layout = m.layout; $('url').value = req.url; $('method').value = req.method; $('details').open = !!m.details; lastShown = m.last; renderDesc(); renderScenario(m.last); $('shell').value = m.shell; $('title').textContent = req.name; renderTabs(); renderPane(); renderResp(); applyLayout(); setLayout(layout.response, layout.size); }
     else if (m.type === 'curl') { $('curlText').textContent = m.text; $('curlNote').textContent = m.note || ''; lastGenerated = m.generated; $('warn').textContent = m.missing.length ? 'Undefined variables: ' + m.missing.join(', ') : ''; if (tab === 'Headers' && !$('pane').contains(document.activeElement)) renderPane(); }
     else if (m.type === 'response') { lastResp = m.response; setSending(false); renderResp(); if (m.last) renderScenario(m.last); $('live').textContent = m.response.error ? 'Send failed' : 'Response ' + m.response.status; }
     else if (m.type === 'banners') banners(m.banners);
@@ -265,6 +301,7 @@
     }
     else if (m.type === 'filterResult') { if (lastResp) lastResp.filterResult = m.text; if (window.__filterOut) window.__filterOut.textContent = m.text; }
     else if (m.type === 'sending') setSending(m.value);
+    else if (m.type === 'examples') { req.examples = m.examples; renderPane(); }
     else if (m.type === 'layout') setLayout(m.layout.response, m.layout.size, true);
     else if (m.type === 'saved') $('saveState').textContent = m.ok ? 'saved' : '';
   });

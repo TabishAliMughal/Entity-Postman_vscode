@@ -439,6 +439,22 @@
         "command": "entityApi.folderPage",
         "title": "Open Folder Page",
         "category": "Entity API"
+      },
+      {
+        "command": "entityApi.historyFilter",
+        "title": "Search History",
+        "category": "Entity API",
+        "icon": "$(search)"
+      },
+      {
+        "command": "entityApi.historyPin",
+        "title": "Pin or Unpin",
+        "category": "Entity API"
+      },
+      {
+        "command": "entityApi.sseClose",
+        "title": "Stop Server-Sent Events",
+        "category": "Entity API"
       }
     ],
     "menus": {
@@ -487,6 +503,11 @@
           "command": "entityApi.editProjectScripts",
           "when": "view == entityApi.tree",
           "group": "2_project"
+        },
+        {
+          "command": "entityApi.historyFilter",
+          "when": "view == entityApi.history",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -599,6 +620,21 @@
           "command": "entityApi.runInTerminal",
           "when": "view == entityApi.tree && viewItem =~ /^request/",
           "group": "1_b"
+        },
+        {
+          "command": "entityApi.historyPin",
+          "when": "view == entityApi.history",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.reopenAsText",
+          "when": "view == entityApi.tree && viewItem =~ /^(folder|broken)$/",
+          "group": "1_a"
+        },
+        {
+          "command": "entityApi.runFolder",
+          "when": "view == entityApi.tree && viewItem =~ /^request/",
+          "group": "1_b"
         }
       ],
       "commandPalette": [
@@ -693,6 +729,7 @@
   },
   "devDependencies": {
     "@grpc/reflection": "^1.0.4",
+    "@types/jsdom": "30.0.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.5",
     "@types/vscode": "^1.85.0",
@@ -702,6 +739,7 @@
     "aedes": "^2.1.0",
     "axe-core": "4.14.1",
     "esbuild": "^0.28.2",
+    "jsdom": "31.3.0",
     "mocha": "^12.0.3",
     "socket.io": "^4.8.4",
     "typescript": "^6.0.3",

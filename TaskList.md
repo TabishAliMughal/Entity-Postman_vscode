@@ -140,8 +140,8 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Release gate
 
-104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check added (test/coverage.json, coverage.test.ts) 2026-12-25; requirements marked open there still have no automated test.
-105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: Release gate against docs/Roadmap.md exit criteria not run formally; open items listed in docs/implementation-status.md.
+104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check in place and CI runs it (test/coverage.json, coverage.test.ts): 134 of 136 FRs have automated tests (2026-12-25). Not covered: FR-123 (publishing needs tokens) and FR-142 (AI assistant not built, skipped on request).
+105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: gate run 2026-12-25 with EAPI_GATE=1: 141 tests pass, the "no requirement left open" check fails on FR-123 and FR-142. Also unmet: Trusted Publishing, Marketplace/Open VSX namespaces, spikes S1 (system certificates) and S5 (no keyring).
 106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: NOTICE and CI/publish workflows added 2026-12-25 (never run on GitHub); publishing and Open VSX need tokens and task 105.
 
 ## Implementation (2026-12-11 weekend run)
@@ -160,5 +160,6 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Open-task run (2026-12-25, root TaskList 188)
 
-118. [ ] Work through every open task that can be done on this PC (8, 14, 27, 36, 47, 55, 57, 59, 63, 71, 74, 91, 96, 98, 101 and the spikes); local commits and a local VSIX only, nothing published. [backend-node]
+118. [x] Work through every open task that can be done on this PC (8, 14, 27, 36, 47, 55, 57, 59, 63, 71, 74, 91, 96, 98, 101 and the spikes); local commits and a local VSIX only, nothing published. [backend-node] Done 2026-12-25: all listed tasks ticked; spikes 5 (system certificates) and 9 (no keyring) have parts that cannot be run here and stay open in their own lines.
 119. [x] Found while doing 118: multipart and binary bodies (FR-023, ticked in task 33) were never read at send time; read the files in the extension and CLI and add both modes to the body editor. [backend-node]
+120. [x] Automated tests for the 39 requirements that had none (FR-003 to FR-143), fixing the bugs they exposed; release gate run; VSIX rebuilt and smoke-tested in an isolated profile. Done 2026-12-25: 37 covered, FR-123 and FR-142 cannot be; see docs/testing.md section 9. [backend-node]

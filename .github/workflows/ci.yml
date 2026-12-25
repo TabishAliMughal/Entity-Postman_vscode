@@ -15,6 +15,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: echo "EAPI_TEST_DATA=${{ runner.temp }}/eapi-data" >> "$GITHUB_ENV"
+        shell: bash
+      - run: echo "EAPI_TEST_EXTENSIONS=${{ runner.temp }}/eapi-ext" >> "$GITHUB_ENV"
+        shell: bash
       - run: npm test
       - run: npm run package
       - run: xvfb-run -a npm run test:integration

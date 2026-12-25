@@ -5,12 +5,12 @@
  "FR-002": [
   "creates nothing until saved"
  ],
- "FR-003": {
-  "open": "multi-root tree has no automated test"
- },
- "FR-004": {
-  "open": "scratch save prompt has no automated test"
- },
+ "FR-003": [
+  "each folder is its own root"
+ ],
+ "FR-004": [
+  "a scratch request sends, and saving asks to open a folder"
+ ],
  "FR-005": [
   "creates nothing until saved"
  ],
@@ -23,33 +23,36 @@
  "FR-008": [
   "no node:fs outside"
  ],
- "FR-009": {
-  "open": "tree rendering and Reopen as Text have no automated test"
- },
- "FR-010": {
-  "open": "tree rendering and Reopen as Text have no automated test"
- },
+ "FR-009": [
+  "reopen as text opens request"
+ ],
+ "FR-010": [
+  "tree shows direct and nested requests"
+ ],
  "FR-011": [
   "folders, collisions, rename"
  ],
- "FR-012": {
-  "open": "tree filter, tags, favourites and draft restore have no automated test"
- },
- "FR-013": {
-  "open": "tree filter, tags, favourites and draft restore have no automated test"
- },
+ "FR-012": [
+  "tree filter narrows while typing"
+ ],
+ "FR-013": [
+  "tags filter to exactly the tagged requests",
+  "state survives a restart"
+ ],
  "FR-014": [
   "auth inherit from folder"
  ],
- "FR-015": {
-  "open": "tree filter, tags, favourites and draft restore have no automated test"
- },
+ "FR-015": [
+  "a scratch request sends without saving",
+  "state survives a restart"
+ ],
  "FR-016": [
   "the real webview loads"
  ],
- "FR-020": {
-  "open": "method list and Enter-to-send have no automated test"
- },
+ "FR-020": [
+  "method is a dropdown that also takes free text",
+  "HEAD, OPTIONS and a custom method"
+ ],
  "FR-021": [
   "params, disabled params"
  ],
@@ -61,9 +64,9 @@
   "form and graphql bodies",
   "client certificate, CA and body files"
  ],
- "FR-024": {
-  "open": "JSON validate and format in the editor have no automated test"
- },
+ "FR-024": [
+  "JSON body is shown pretty when valid"
+ ],
  "FR-025": [
   "base url joins"
  ],
@@ -81,9 +84,9 @@
  "FR-029": [
   "h2 over TLS with ALPN"
  ],
- "FR-030": {
-  "open": "environment switching has no automated test"
- },
+ "FR-030": [
+  "switching environment changes URL"
+ ],
  "FR-031": [
   "narrowest scope wins"
  ],
@@ -96,9 +99,9 @@
   "secret values never written",
   "masks every encoding"
  ],
- "FR-034": {
-  "open": "host approval prompt has no automated test"
- },
+ "FR-034": [
+  "an unapproved host gets a prompt"
+ ],
  "FR-035": [
   "local override wins"
  ],
@@ -158,9 +161,9 @@
   "verify default fails readably",
   "client certificate, CA and body files"
  ],
- "FR-052": {
-  "open": "certificate auto, http notice and status line have no automated test"
- },
+ "FR-052": [
+  "certificate auto by host"
+ ],
  "FR-053": [
   "verify default fails readably",
   "client certificate, CA and body files"
@@ -169,9 +172,9 @@
   "verify default fails readably",
   "client certificate, CA and body files"
  ],
- "FR-055": {
-  "open": "VS Code http.proxy following was measured in spike S1 but has no automated test"
- },
+ "FR-055": [
+  "requests follow the VS Code http.proxy setting"
+ ],
  "FR-056": [
   "http proxy sees absolute URI"
  ],
@@ -191,15 +194,16 @@
  "FR-063": [
   "sends GET with body"
  ],
- "FR-064": {
-  "open": "output channel, SSE panel and WebSocket panel behaviour have no automated test"
- },
+ "FR-064": [
+  "the output channel lists method"
+ ],
  "FR-065": [
   "sends GET with body"
  ],
- "FR-066": {
-  "open": "output channel, SSE panel and WebSocket panel behaviour have no automated test"
- },
+ "FR-066": [
+  "server-sent events appear as they arrive",
+  "a server-sent events request gets curl -N"
+ ],
  "FR-067": [
   "websocket text, binary"
  ],
@@ -209,33 +213,37 @@
  "FR-069": [
   "cross-origin redirect drops"
  ],
- "FR-070": {
-  "open": "response view colours, search, copy buttons have no automated test"
- },
- "FR-071": {
-  "open": "response view colours, search, copy buttons have no automated test"
- },
- "FR-072": {
-  "open": "raw request view is not compared with captured bytes"
- },
- "FR-073": {
-  "open": "response view colours, search, copy buttons have no automated test"
- },
+ "FR-070": [
+  "status line has a coloured class"
+ ],
+ "FR-071": [
+  "body view: pretty and raw"
+ ],
+ "FR-072": [
+  "the raw request shown equals the bytes",
+  "timeline phases add up"
+ ],
+ "FR-073": [
+  "copy, save to file and open in editor",
+  "copy buttons for body"
+ ],
  "FR-074": [
   "truncates over the cap"
  ],
- "FR-075": {
-  "open": "response filter, timeline, compare and save-example UI have no automated test"
- },
- "FR-076": {
-  "open": "response filter, timeline, compare and save-example UI have no automated test"
- },
- "FR-077": {
-  "open": "response filter, timeline, compare and save-example UI have no automated test"
- },
- "FR-078": {
-  "open": "response filter, timeline, compare and save-example UI have no automated test"
- },
+ "FR-075": [
+  "the response filter evaluates JSONPath and XPath",
+  "HTML preview is a sandbox",
+  "XPath subset selects"
+ ],
+ "FR-076": [
+  "timeline phases add up"
+ ],
+ "FR-077": [
+  "comparing two history entries"
+ ],
+ "FR-078": [
+  "a saved example has secrets replaced"
+ ],
  "FR-079": [
   "stores, sends by host"
  ],
@@ -265,27 +273,27 @@
  "FR-087": [
   "shell script export"
  ],
- "FR-088": {
-  "open": "Copy as curl on a tree item has no automated test"
- },
+ "FR-088": [
+  "copy as curl works from the tree"
+ ],
  "FR-090": [
   "reasons"
  ],
- "FR-091": {
-  "open": "scenario line in the editor has no automated test"
- },
+ "FR-091": [
+  "a scenario shows the expected status"
+ ],
  "FR-092": [
   "evaluate, extract"
  ],
- "FR-093": {
-  "open": "runner section filter, stop and environment lock have no automated test"
- },
- "FR-094": {
-  "open": "history restore has no automated test"
- },
- "FR-095": {
-  "open": "last result display has no automated test"
- },
+ "FR-093": [
+  "the runner runs one request"
+ ],
+ "FR-094": [
+  "history is private, searchable"
+ ],
+ "FR-095": [
+  "state survives a restart"
+ ],
  "FR-096": [
   "table, svg chart, docs, data files"
  ],
@@ -297,9 +305,9 @@
  "FR-098": [
   "evaluate, extract"
  ],
- "FR-099": {
-  "open": "Test Explorer has no automated test"
- },
+ "FR-099": [
+  "Test Explorer lists folders"
+ ],
  "FR-100": [
   "maps tree, auth, bodies",
   "export re-imports equal"
@@ -324,27 +332,29 @@
  "FR-106": [
   "insomnia, har"
  ],
- "FR-110": {
-  "open": "checked by hand in the browser harness (axe, 400/800/1400 px, keyboard); not in CI"
- },
- "FR-111": {
-  "open": "checked by hand in the browser harness (axe, 400/800/1400 px, keyboard); not in CI"
- },
- "FR-112": {
-  "open": "empty states and first-open control count were checked by hand in the harness"
- },
- "FR-113": {
-  "open": "empty states and first-open control count were checked by hand in the harness"
- },
+ "FR-110": [
+  "no clipped controls or horizontal scroll"
+ ],
+ "FR-111": [
+  "automated axe check has no serious issue",
+  "keyboard only: sends, edits"
+ ],
+ "FR-112": [
+  "every empty and error state",
+  "empty and error states offer the next action"
+ ],
+ "FR-113": [
+  "first open shows no more than six controls"
+ ],
  "FR-114": [
   "activates and registers every command"
  ],
  "FR-115": [
   "no innerHTML or eval"
  ],
- "FR-116": {
-  "open": "untrusted workspace behaviour has no automated test"
- },
+ "FR-116": [
+  "Send is disabled with a message"
+ ],
  "FR-117": [
   "client certificate, CA and body files"
  ],
@@ -360,15 +370,16 @@
  "FR-121": [
   "client certificate, CA and body files"
  ],
- "FR-122": {
-  "open": "activation time and chunk size are not checked in CI"
- },
+ "FR-122": [
+  "activation is under 200 ms",
+  "eager bundle stays under 2 MB"
+ ],
  "FR-123": {
-  "open": "Open VSX and NOTICE publishing are not done"
+  "open": "publishing to the Marketplace and Open VSX needs publisher tokens and a release; NOTICE, licence file and name are checked in package.test.ts"
  },
- "FR-124": {
-  "open": "docs links are not checked"
- },
+ "FR-124": [
+  "README links the docs"
+ ],
  "FR-125": [
   "narrow rule",
   "response layout commands"
@@ -419,11 +430,11 @@
   "answers a Negotiate"
  ],
  "FR-142": {
-  "open": "AI assistant not built (skipped on request)"
+  "open": "the AI assistant is not built (skipped on user request)"
  },
- "FR-143": {
-  "open": "external secret command has no automated test"
- },
+ "FR-143": [
+  "the external secret command comes from user settings only"
+ ],
  "FR-144": [
   "snapshot diff"
  ],

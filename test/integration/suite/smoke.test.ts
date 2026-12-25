@@ -49,7 +49,7 @@ suite('Entity API Client', () => {
     await w('items/f/a.request.json', { schemaVersion: 1, kind: 'request', id: 'a', name: 'A', method: 'GET', url: '/x', auth: { type: 'inherit' }, assertions: [{ type: 'status', equals: 200 }, { type: 'jsonPath', path: '$.id', equals: 9 }], extract: [{ from: 'jsonPath', path: '$.id', variable: 'uid', scope: 'runtime' }], scripts: { enabled: true, postResponse: "pm.test('ok', function(){ pm.expect(pm.response.json().id).to.equal(9); });" } });
     await vscode.workspace.getConfiguration('entityApi').update('correlationHeader', 'X-Request-Id', vscode.ConfigurationTarget.Global);
     const api = (await vscode.extensions.getExtension(ID)!.activate()) as { _test: { ctx: any; execute: any; reload: () => Promise<void> } }; await vscode.commands.executeCommand('entityApi.refresh');
-    const ctx = api._test.ctx; await ctx.ec.workspaceState.update(`env:${ctx.roots()[0]}`, 'e2e'); await ctx.reload();
+    const ctx = api._test.ctx; await ctx.ec.workspaceState.update(`env:${ctx.roots()[0]}`, 'e2e'); await ctx.reload(); await ctx.ec.globalState.update(`approved:${ctx.roots()[0]}|e2e`, [new URL(base).host]);
     const path = ctx.roots()[0] + '/.entity/postman/items/f/a.request.json'; const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(path))).toString());
     const r = await api._test.execute(ctx, path, data); srv2.close();
     assert.strictEqual(r.row.status, 'PASS', r.row.reason); assert.strictEqual(seen[0], 'Bearer T0K'); assert.strictEqual(ctx.runtime.uid, '9'); assert.ok(r.row.results.some((k: { reason: string }) => /test "ok" passed/.test(k.reason)));
