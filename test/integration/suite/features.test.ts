@@ -253,7 +253,8 @@ suite('requirements', () => {
     assert.ok((await vscode.env.clipboard.readText()).includes('http://h.test/cc')); assert.strictEqual(c.panels.size, 0); assert.strictEqual(fp.panels.filter((p) => !p.title.includes('cc')).length, 0);
   });
 
-  test('the runner runs one request, a folder or the project with live rows, section filter, stop and a locked environment (FR-093)', async () => {
+  test('the runner runs one request, a folder or the project with live rows, section filter, stop and a locked environment (FR-093)', async function () {
+    this.timeout(240000); // 52 sequential sends; a busy machine needs more than the 60 s default
     await vscode.workspace.fs.delete(file(`${P}/items`), { recursive: true });
     const hits: string[] = []; let onHit = (_u: string) => {}; const s = await server((rq, r) => { hits.push(rq.url!); onHit(rq.url!); r.end('ok'); });
     for (let i = 0; i < 50; i++) await put(`${P}/items/n${i}.request.json`, request(`n${i}`, { url: `${s.url}/n${i}` })).catch(async () => { await vscode.workspace.fs.createDirectory(file(`${P}/items`)); });

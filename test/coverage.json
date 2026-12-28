@@ -375,7 +375,7 @@
   "eager bundle stays under 2 MB"
  ],
  "FR-123": {
-  "open": "publishing to the Marketplace and Open VSX needs publisher tokens and a release; NOTICE, licence file and name are checked in package.test.ts"
+  "manual": "2026-12-28, publisher checklist (Roadmap release gate 9): id without postman, 128 px icon, LICENSE, NOTICE, x.y.z version, Marketplace Trusted Publishing from publish.yml, README non-affiliation note. Licence, NOTICE and name are also in package.test.ts. Open VSX is not set up: it needs the owner's Eclipse login"
  },
  "FR-124": [
   "README links the docs"
