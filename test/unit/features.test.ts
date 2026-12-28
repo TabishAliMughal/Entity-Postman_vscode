@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as http from 'node:http';
 import * as net from 'node:net';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import { spawn } from 'node:child_process';
 import { runScript } from '../../src/core/sandbox';
 import { generate, TARGETS, shellScript } from '../../src/core/codegen';
@@ -105,7 +107,7 @@ describe('TLS, proxy, unix socket (FR-050..057, 140)', () => {
     } finally { proxy.close(); origin.closeAllConnections(); origin.close(); }
   });
   it('unix socket / named pipe', async () => {
-    const path = process.platform === 'win32' ? `\\\\.\\pipe\\eapi-${process.pid}` : `F:/TrashCache/eapi-${process.pid}.sock`;
+    const path = process.platform === 'win32' ? `\\\\.\\pipe\\eapi-${process.pid}` : `${fs.existsSync('F:/TrashCache') ? 'F:/TrashCache' : os.tmpdir()}/eapi-${process.pid}.sock`;
     const srv = http.createServer((_q, s) => s.end('sock-ok')); await new Promise<void>((ok) => srv.listen(path, ok));
     try { expect((await send(w({ url: 'http://localhost/x', socketPath: path }))).body.toString()).toBe('sock-ok'); } finally { srv.close(); }
   });

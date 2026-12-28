@@ -11,7 +11,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 ## Step 0: Decisions, spikes, scaffold
 
 4. [x] User decides D1 (published name), D2 (folder name) and D8 (publisher accounts); record in docs/PRD.md section 13. dep: 2 Evidence: D1/D2/D8 decided in task 107, recorded in docs/implementation-status.md Decisions.
-5. [ ] Spike S1: proxy and system-certificate behaviour of Node http(s), undici, http2 in the extension host and a child process; decide D4. dep: 2 Open: proxy measured 2026-12-25 (docs/testing.md section 8); system certificates need a test CA in the Windows trust store (not done).
+5. [ ] Spike S1: proxy and system-certificate behaviour of Node http(s), undici, http2 in the extension host and a child process; decide D4. dep: 2 Open: proxy measured 2026-12-25 (docs/testing.md section 8); system certificates need a test CA in the Windows trust store (not done). User decision 2026-12-28: no test CA certificate, so the certificate half stays open.
 6. [x] Spike S2: custom text editor vs webview panel for the request editor, including scratch requests. dep: 2 Evidence: Decided by building: webview panel (Panel in src/extension.ts, entityApi.newScratch); no comparison with a custom text editor.
 7. [x] Spike S3: pure-JS throwaway PFX and certificate generation; PFX and PEM loading in Electron and on a remote Node host; mTLS against a local server. dep: 2 Evidence: src/core/certgen.ts (PEM and PFX), mTLS and PFX TLS tests in test/unit/features.test.ts and rules.test.ts; not tried on a remote host.
 8. [x] Spike S4: curl quoting harness and 20-case corpus in bash, cmd, PowerShell 7.3+, Windows PowerShell 5.1 against a raw-byte echo server. dep: 2 Done 2026-12-25: test/unit/curlshells.test.ts, 21 cases pass in Git bash, cmd, PowerShell 7.5.4 and 5.1.
@@ -118,7 +118,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 85. [ ] System curl transport, Unix socket and named pipe, HTTP/3 and Kerberos (completes FR-046) through the user's curl. FR-140, FR-141, FR-046. dep: 14, 30, 67 Open: Unix socket and named pipe and the system-curl transport are tested; HTTP/3 and Kerberos not verified against real servers.
 86. [x] Local load test and k6 export. FR-138. dep: 57 Evidence: loadTest and k6Script tested in test/unit/features.test.ts.
 87. [x] CLI package sharing the core. FR-137. dep: 57, 75 Evidence: src/cli.ts and dist/cli.js verified by hand (exit code, JUnit); no vscode import enforced by rules.test.ts.
-88. [ ] MCP client and AI assistant. FR-135, FR-142. dep: 30 Open: MCP client done (protocols.test.ts); AI assistant (FR-142) skipped on request.
+88. [x] MCP client. FR-135. dep: 30 Evidence: protocols.test.ts. The AI assistant half (FR-142) was dropped by the user on 2026-12-28 and removed from the PRD.
 89. [x] External secret commands. FR-143. dep: 44 Evidence: entityApi.externalSecret, user-settings only (src/features.ts); no automated test.
 90. [x] Snapshot tests. FR-144. dep: 72, 57 Evidence: snapshotDiff and entityApi.snapshot tested in test/unit/features.test.ts.
 91. [x] Pure-JS packages in scripts. FR-145. dep: 64 Done 2026-12-25: open.test.ts loads allowed packages and refuses others and native ones.
@@ -140,8 +140,8 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Release gate
 
-104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check in place and CI runs it (test/coverage.json, coverage.test.ts): 134 of 136 FRs have automated tests (2026-12-25). Not covered: FR-123 (publishing needs tokens) and FR-142 (AI assistant not built, skipped on request).
-105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: gate run 2026-12-25 with EAPI_GATE=1: 141 tests pass, the "no requirement left open" check fails on FR-123 and FR-142. Also unmet: Trusted Publishing, Marketplace/Open VSX namespaces, spikes S1 (system certificates) and S5 (no keyring).
+104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check in place and CI runs it (test/coverage.json, coverage.test.ts): 134 of 135 FRs have automated tests (2026-12-28; FR-142 dropped by the user). Not covered: FR-123 (publishing).
+105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: gate run 2026-12-25 with EAPI_GATE=1: 141 tests pass, the "no requirement left open" check fails on FR-123 only (re-run 2026-12-28). Also unmet: Trusted Publishing, Marketplace/Open VSX namespaces, spikes S1 (system certificates) and S5 (no keyring).
 106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: NOTICE and CI/publish workflows added 2026-12-25 (never run on GitHub); publishing and Open VSX need tokens and task 105.
 
 ## Implementation (2026-12-11 weekend run)

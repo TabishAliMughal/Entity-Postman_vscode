@@ -429,9 +429,6 @@
   "secrets go on stdin config",
   "answers a Negotiate"
  ],
- "FR-142": {
-  "open": "the AI assistant is not built (skipped on user request)"
- },
  "FR-143": [
   "the external secret command comes from user settings only"
  ],

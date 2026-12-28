@@ -10,8 +10,8 @@ const parity = json<Record<string, string[]>>('test/parity.json');
 const sources = ['test/unit', 'test/integration/suite', 'test/integration/driver'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f !== 'coverage.test.ts').map((f) => fs.readFileSync(path.join(root, d, f), 'utf8'))).join('\n');
 
 describe('requirement coverage', () => {
-  it('lists all 136 requirements and all 38 parity items', () => {
-    expect(Object.keys(matrix)).toHaveLength(136); expect(Object.keys(parity)).toHaveLength(38);
+  it('lists all 135 requirements and all 38 parity items', () => {
+    expect(Object.keys(matrix)).toHaveLength(135); expect(Object.keys(parity)).toHaveLength(38);
     for (const [p, frs] of Object.entries(parity)) for (const fr of frs) expect(matrix[fr], `${p} ${fr}`).toBeDefined();
   });
   it('every mapped test title exists', () => {

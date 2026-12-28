@@ -1,10 +1,14 @@
-# Manual only. Needs the repository secrets VSCE_PAT (Marketplace) and OVSX_PAT (Open VSX).
+# Manual only. Marketplace uses Trusted Publishing (no token): the policy on the publisher page names this file.
+# Open VSX needs the repository secret OVSX_PAT.
 name: Publish
 on:
   workflow_dispatch:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,9 +21,7 @@ jobs:
         env:
           EAPI_GATE: '1'
       - run: npm run package
-      - run: npx vsce publish --packagePath *.vsix
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      - run: npx vsce publish --oidc --packagePath *.vsix
       - run: npx --yes ovsx publish *.vsix
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
