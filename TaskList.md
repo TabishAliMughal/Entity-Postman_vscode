@@ -140,9 +140,9 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 
 ## Release gate
 
-104. [ ] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Open: check in place and CI runs it (test/coverage.json, coverage.test.ts): 134 of 135 FRs have automated tests (2026-12-28; FR-142 dropped by the user). Not covered: FR-123 (publishing).
-105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: gate run 2026-12-25 with EAPI_GATE=1: 141 tests pass, the "no requirement left open" check fails on FR-123 only (re-run 2026-12-28). Also unmet: Trusted Publishing, Marketplace/Open VSX namespaces, spikes S1 (system certificates) and S5 (no keyring).
-106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: NOTICE and CI/publish workflows added 2026-12-25 (never run on GitHub); publishing and Open VSX need tokens and task 105.
+104. [x] Test plan and CI check that P1 to P38 and every FR are covered. dep: 102, 103 Done 2026-12-28: CI green on Linux and Windows; 134 of 135 FRs have automated tests, FR-123 is a recorded manual check.
+105. [ ] Release gate run: all exit criteria in docs/Roadmap.md. dep: 97, 98, 99, 100, 101, 104, 4 Open: EAPI_GATE=1 passes (2026-12-28, publish workflow) and 26.12.25 is on the Marketplace. Not met: Open VSX namespace, spikes S1 (system certificates) and S5 (no keyring).
+106. [ ] Packaging, licence and NOTICE, CI publishing to Marketplace and Open VSX (publish only after 105). FR-123. dep: 105 Open: Marketplace published 2026-12-28 through publish.yml (Trusted Publishing). Open VSX needs the owner\'s Eclipse login and the OVSX_PAT secret.
 
 ## Implementation (2026-12-11 weekend run)
 
