@@ -115,7 +115,7 @@ Single task record for this project. Numbered in execution order; `dep` lists ta
 82. [x] Socket.IO and MQTT. FR-132, FR-133. dep: 30 Evidence: Socket.IO and MQTT tested against local servers in test/unit/protocols.test.ts.
 83. [x] Local mock server. FR-136. dep: 72 Evidence: startMock tested in test/unit/features.test.ts.
 84. [x] Local webhook listener. FR-139. dep: 30 Evidence: startWebhook tested in test/unit/features.test.ts.
-85. [ ] System curl transport, Unix socket and named pipe, HTTP/3 and Kerberos (completes FR-046) through the user's curl. FR-140, FR-141, FR-046. dep: 14, 30, 67 Open: Unix socket and named pipe and the system-curl transport are tested; HTTP/3 and Kerberos not verified against real servers.
+85. [x] System curl transport, Unix socket and named pipe, HTTP/3 and Kerberos (completes FR-046) through the user's curl. FR-140, FR-141, FR-046. dep: 14, 30, 67 Done 2026-12-28: Unix socket, named pipe and system-curl transport tested; HTTP/3 (cloudflare-quic.com) and Kerberos (MIT KDC with Apache mod_auth_gssapi) verified with sendViaCurl and curl 8.14.1 on Linux (docs/testing.md).
 86. [x] Local load test and k6 export. FR-138. dep: 57 Evidence: loadTest and k6Script tested in test/unit/features.test.ts.
 87. [x] CLI package sharing the core. FR-137. dep: 57, 75 Evidence: src/cli.ts and dist/cli.js verified by hand (exit code, JUnit); no vscode import enforced by rules.test.ts.
 88. [x] MCP client. FR-135. dep: 30 Evidence: protocols.test.ts. The AI assistant half (FR-142) was dropped by the user on 2026-12-28 and removed from the PRD.
